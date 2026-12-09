@@ -147,6 +147,81 @@ namespace CRUDAppUsingADO.Models
                     }
                 }
             }
+
+
+            if (Domains != null)
+            {
+                if (Domains.Count > 12)
+                {
+                    yield return new ValidationResult(
+                        "Maximum 12 domains are allowed.",
+                        new[] { nameof(Domains) });
+                }
+
+                foreach (var domain in Domains)
+                {
+                    if (domain == null)
+                        continue;
+
+                    if (string.IsNullOrWhiteSpace(domain.DomainName))
+                        yield return new ValidationResult(
+                            "Domain name is required.");
+
+                    if (string.IsNullOrWhiteSpace(domain.InchargeName))
+                        yield return new ValidationResult(
+                            "Domain incharge name is required.");
+
+                    if (string.IsNullOrWhiteSpace(domain.InchargeMobileNo))
+                        yield return new ValidationResult(
+                            "Domain incharge mobile number is required.");
+                }
+            }
+
+            if (RegistrationType == "Group" &&
+                TotalParticipantsInGroup == null)
+            {
+                yield return new ValidationResult(
+                    "Total participants in group is required.");
+            }
+
+        }
+
+        [Required]
+        [RegularExpression("^(Individual|Group)$",
+            ErrorMessage = "Registration type must be Individual or Group.")]
+        public string RegistrationType { get; set; } = "Individual";
+
+        [Range(1, 100000)]
+        public int? IndividualRegistrationLimit { get; set; }
+
+        [Range(1, 100000)]
+        public int? GroupRegistrationLimit { get; set; }
+
+        [Range(2, 1000)]
+        public int? TotalParticipantsInGroup { get; set; }
+
+        // Optional banner upload
+        public IFormFile? BannerImage { get; set; }
+
+        // Maximum 12 domain/incharge records
+        public List<AdminEventDomainDto> Domains { get; set; } = new();
+
+        public class AdminEventDomainDto
+        {
+            public int? DomainId { get; set; }
+
+            [Required]
+            [StringLength(150)]
+            public string DomainName { get; set; } = "";
+
+            [Required]
+            [StringLength(150)]
+            public string InchargeName { get; set; } = "";
+
+            [Required]
+            [StringLength(20)]
+            [Phone]
+            public string InchargeMobileNo { get; set; } = "";
         }
     }
 }

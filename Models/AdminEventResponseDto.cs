@@ -1,4 +1,6 @@
-﻿namespace CRUDAppUsingADO.Models
+﻿using static CRUDAppUsingADO.Models.AdminEventSaveDto;
+
+namespace CRUDAppUsingADO.Models
 {
     public class AdminEventResponseDto
     {
@@ -54,5 +56,20 @@
         public string? OtherMobileNo { get; set; }
 
         public List<string> GalleryImages { get; set; } = new();
+
+
+        public string? BannerImage { get; set; }
+
+        public string? RegistrationType { get; set; }
+
+        public int? IndividualRegistrationLimit { get; set; }
+
+        public int? GroupRegistrationLimit { get; set; }
+
+        public int? TotalParticipantsInGroup { get; set; }
+
+        public List<AdminEventDomainDto> Domains { get; set; }
+            = new List<AdminEventDomainDto>();
+
     }
 }
