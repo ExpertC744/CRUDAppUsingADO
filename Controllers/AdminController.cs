@@ -4,6 +4,7 @@ using CRUDAppUsingADO.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
+using static CRUDAppUsingADO.Models.AdminEventSaveDto;
 
 namespace CRUDAppUsingADO.Controllers;
 
@@ -28,9 +29,7 @@ public class AdminController : ControllerBase
     private bool TryGetUserId(out Guid userId)
     {
         userId = Guid.Empty;
-
         var claim = User.FindFirst(ClaimTypes.NameIdentifier) ?? User.FindFirst("sub");
-
         return claim != null && Guid.TryParse(claim.Value, out userId);
     }
 
@@ -234,7 +233,15 @@ public class AdminController : ControllerBase
 
             var qrCode = await SaveEventFileAsync(dto.QRCode, "event-payment", false);
 
-            int eventId = await _eventDAL.CreateAsync(adminUserId, dto, image1!, image2, qrCode);
+            var bannerImage = await SaveBannerImageAsync(dto.BannerImage);
+
+            int eventId = await _eventDAL.CreateAsync(adminUserId, dto, image1!, image2, qrCode, bannerImage);
+
+            // Save maximum 12 domain records
+            await _eventDAL.SaveDomainsAsync(
+                eventId,
+                dto.Domains ?? new List<AdminEventDomainDto>());
+
             // Generate attendance QR automatically
             string attendanceQrUrl = await _attendanceQrService.GenerateAsync(eventId);
 
@@ -349,6 +356,13 @@ public class AdminController : ControllerBase
             var image1 = existing.Image1;
             var image2 = existing.Image2;
             var qrCode = existing.QRCodeUrl;
+            string? bannerImage = existing.BannerImage;
+
+            if (dto.BannerImage != null &&
+                dto.BannerImage.Length > 0)
+            {
+                bannerImage = await SaveBannerImageAsync(dto.BannerImage);
+            }
 
             if (dto.Image1 != null)
                 image1 = (await SaveEventFileAsync(dto.Image1, "events", true))!;
@@ -359,12 +373,16 @@ public class AdminController : ControllerBase
             if (dto.QRCode != null)
                 qrCode = await SaveEventFileAsync(dto.QRCode, "event-payment", false);
 
-            bool updated = await _eventDAL.UpdateAsync(eventId, adminUserId, dto, image1, image2, qrCode);
+            bool updated = await _eventDAL.UpdateAsync(eventId, adminUserId, dto, image1, image2, qrCode, bannerImage);
 
             if (!updated)
                 return NotFound(new { message = "Event not found." });
 
             var updatedEvent = await _eventDAL.GetByIdAsync(eventId, adminUserId);
+
+            await _eventDAL.SaveDomainsAsync(
+    eventId,
+    dto.Domains ?? new List<AdminEventDomainDto>());
 
             return Ok(new
             {
@@ -415,6 +433,48 @@ public class AdminController : ControllerBase
             message = dto.nBit ? "Event enabled by Admin." : "Event disabled by Admin."
         });
     }
+
+
+    private async Task<string?> SaveBannerImageAsync(IFormFile? file)
+    {
+        if (file == null || file.Length == 0)
+            return null;
+
+        if (file.Length > 5 * 1024 * 1024)
+            throw new InvalidOperationException(
+                "Banner image cannot exceed 5 MB.");
+
+        var extension = Path.GetExtension(file.FileName)
+            .ToLowerInvariant();
+
+        var allowedExtensions = new[]
+        {
+        ".jpg", ".jpeg", ".png"
+    };
+
+        if (!allowedExtensions.Contains(extension))
+            throw new InvalidOperationException(
+                "Only JPG, JPEG and PNG banner images are allowed.");
+
+        var root = _environment.WebRootPath
+            ?? Path.Combine(_environment.ContentRootPath, "wwwroot");
+
+        var folder = Path.Combine(root, "uploads", "event-banners");
+
+        Directory.CreateDirectory(folder);
+
+        var fileName = $"{Guid.NewGuid():N}{extension}";
+        var filePath = Path.Combine(folder, fileName);
+
+        await using (var stream = new FileStream(
+            filePath, FileMode.CreateNew))
+        {
+            await file.CopyToAsync(stream);
+        }
+
+        return $"/uploads/event-banners/{fileName}";
+    }
+
 
     #endregion
 

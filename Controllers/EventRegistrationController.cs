@@ -26,8 +26,7 @@ namespace CRUDAppUsingADO.Controllers
         [HttpPost]
         [Consumes("multipart/form-data")]
         [RequestSizeLimit(35 * 1024 * 1024)]
-        public async Task<IActionResult> Register(
-            [FromForm] EventRegistrationDto dto)
+        public async Task<IActionResult> Register([FromForm] EventRegistrationDto dto)
         {
             if (!ModelState.IsValid)
                 return BadRequest(ModelState);
@@ -39,8 +38,7 @@ namespace CRUDAppUsingADO.Controllers
                     message = "Invalid Event ID."
                 });
 
-            if (dto.RegistrationType != "Individual" &&
-                dto.RegistrationType != "Group")
+            if (dto.RegistrationType != "Individual" && dto.RegistrationType != "Group")
                 return BadRequest(new
                 {
                     success = false,

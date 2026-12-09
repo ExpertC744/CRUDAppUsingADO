@@ -1,6 +1,7 @@
 ﻿using CRUDAppUsingADO.Models;
 using Microsoft.Data.SqlClient;
 using System.Data;
+using static CRUDAppUsingADO.Models.AdminEventSaveDto;
 
 namespace CRUDAppUsingADO.DataAccess
 {
@@ -84,7 +85,25 @@ namespace CRUDAppUsingADO.DataAccess
                 UpdatedAt = r["UpdatedAt"] == DBNull.Value
                     ? null : Convert.ToDateTime(r["UpdatedAt"]),
 
-                    AttendanceQRCodeUrl =
+                BannerImage = r["BannerImage"] == DBNull.Value
+    ? null : r["BannerImage"].ToString(),
+
+                RegistrationType = r["RegistrationType"] == DBNull.Value
+    ? null : r["RegistrationType"].ToString(),
+
+                IndividualRegistrationLimit =
+    r["IndividualRegistrationLimit"] == DBNull.Value
+    ? null : Convert.ToInt32(r["IndividualRegistrationLimit"]),
+
+                GroupRegistrationLimit =
+    r["GroupRegistrationLimit"] == DBNull.Value
+    ? null : Convert.ToInt32(r["GroupRegistrationLimit"]),
+
+                TotalParticipantsInGroup =
+    r["TotalParticipantsInGroup"] == DBNull.Value
+    ? null : Convert.ToInt32(r["TotalParticipantsInGroup"]),
+
+                AttendanceQRCodeUrl =
     r["AttendanceQRCodeUrl"] == DBNull.Value
         ? null
         : r["AttendanceQRCodeUrl"].ToString(),
@@ -93,13 +112,7 @@ namespace CRUDAppUsingADO.DataAccess
 
         }
 
-        private static void AddEventParameters(
-            SqlCommand cmd,
-            AdminEventSaveDto dto,
-            Guid adminUserId,
-            string image1,
-            string? image2,
-            string? qrCode)
+        private static void AddEventParameters(SqlCommand cmd, AdminEventSaveDto dto, Guid adminUserId, string image1, string? image2, string? qrCode, string? bannerImage)
         {
             cmd.Parameters.Add("@AdminUserId", SqlDbType.UniqueIdentifier)
                 .Value = adminUserId;
@@ -187,14 +200,24 @@ namespace CRUDAppUsingADO.DataAccess
 
             cmd.Parameters.Add("@OtherMobileNo", SqlDbType.NVarChar, 40)
     .Value = (object?)dto.OtherMobileNo ?? DBNull.Value;
+
+            cmd.Parameters.Add("@BannerImage", SqlDbType.NVarChar, 500)
+    .Value = DbValue(bannerImage);
+
+            cmd.Parameters.Add("@RegistrationType", SqlDbType.NVarChar, 20)
+                .Value = (object?)dto.RegistrationType ?? DBNull.Value;
+
+            cmd.Parameters.Add("@IndividualRegistrationLimit", SqlDbType.Int)
+                .Value = DbValue(dto.IndividualRegistrationLimit);
+
+            cmd.Parameters.Add("@GroupRegistrationLimit", SqlDbType.Int)
+                .Value = DbValue(dto.GroupRegistrationLimit);
+
+            cmd.Parameters.Add("@TotalParticipantsInGroup", SqlDbType.Int)
+                .Value = DbValue(dto.TotalParticipantsInGroup);
         }
 
-        public async Task<int> CreateAsync(
-            Guid adminUserId,
-            AdminEventSaveDto dto,
-            string image1,
-            string? image2,
-            string? qrCode)
+        public async Task<int> CreateAsync(Guid adminUserId, AdminEventSaveDto dto, string image1, string? image2, string? qrCode, string? bannerImage)
         {
             using var con = GetConnection();
 
@@ -210,7 +233,7 @@ namespace CRUDAppUsingADO.DataAccess
         GPay, PhonePe, Paytm, UPIID, PaymentMobileNo,
         QRCodeUrl, BankName, AccountHolderName,
         AccountNumber, IFSCCode, BranchName,
-        nBit, nSABit, OtherMobileNo
+        nBit, nSABit, OtherMobileNo, BannerImage, RegistrationType, IndividualRegistrationLimit, GroupRegistrationLimit, TotalParticipantsInGroup
     )
     VALUES
     (
@@ -223,37 +246,61 @@ namespace CRUDAppUsingADO.DataAccess
         @GPay, @PhonePe, @Paytm, @UPIID, @PaymentMobileNo,
         @QRCodeUrl, @BankName, @AccountHolderName,
         @AccountNumber, @IFSCCode, @BranchName,
-        1, 1, @OtherMobileNo
+        1, 1, @OtherMobileNo, @BannerImage, @RegistrationType, @IndividualRegistrationLimit, @GroupRegistrationLimit, @TotalParticipantsInGroup
     );
 
     SELECT CAST(SCOPE_IDENTITY() AS INT);";
 
             using var cmd = new SqlCommand(sql, con);
 
-            AddEventParameters(cmd, dto, adminUserId, image1, image2, qrCode);
+            AddEventParameters(cmd, dto, adminUserId, image1, image2, qrCode, bannerImage);
 
             await con.OpenAsync();
 
             return Convert.ToInt32(await cmd.ExecuteScalarAsync());
         }
 
+
         public async Task<AdminEventResponseDto?> GetByIdAsync(int eventId, Guid adminUserId)
         {
             using var con = GetConnection();
-            const string sql = @"SELECT * FROM dbo.AdminEvents WHERE EventId = @EventId AND AdminUserId = @AdminUserId;";
+
+            const string sql = @"
+        SELECT *
+        FROM dbo.AdminEvents
+        WHERE EventId = @EventId
+          AND AdminUserId = @AdminUserId;";
+
             using var cmd = new SqlCommand(sql, con);
             cmd.Parameters.Add("@EventId", SqlDbType.Int).Value = eventId;
             cmd.Parameters.Add("@AdminUserId", SqlDbType.UniqueIdentifier).Value = adminUserId;
             await con.OpenAsync();
-            using var reader = await cmd.ExecuteReaderAsync();
-            return await reader.ReadAsync() ? Map(reader) : null;
+            AdminEventResponseDto? result;
+            using (var reader = await cmd.ExecuteReaderAsync())
+            {
+                result = await reader.ReadAsync() ? Map(reader) : null;
+            }
+
+            if (result == null)
+                return null;
+
+            result.Domains = await GetDomainsAsync(eventId);
+            return result;
         }
+
+
 
         public async Task<List<AdminEventResponseDto>> GetAllByAdminAsync(Guid adminUserId)
         {
             var list = new List<AdminEventResponseDto>();
+
             using var con = GetConnection();
-            const string sql = @"SELECT * FROM dbo.AdminEvents WHERE AdminUserId = @AdminUserId ORDER BY CreatedAt DESC;";
+
+            const string sql = @"
+        SELECT *
+        FROM dbo.AdminEvents
+        WHERE AdminUserId = @AdminUserId
+        ORDER BY CreatedAt DESC;";
 
             using var cmd = new SqlCommand(sql, con);
 
@@ -261,15 +308,25 @@ namespace CRUDAppUsingADO.DataAccess
 
             await con.OpenAsync();
 
-            using var reader = await cmd.ExecuteReaderAsync();
+            using (var reader = await cmd.ExecuteReaderAsync())
+            {
+                while (await reader.ReadAsync())
+                {
+                    list.Add(Map(reader));
+                }
+            }
 
-            while (await reader.ReadAsync())
-                list.Add(Map(reader));
+            // Load domains after closing the main reader.
+            foreach (var item in list)
+            {
+                item.Domains = await GetDomainsAsync(item.EventId);
+            }
 
             return list;
         }
 
-        public async Task<bool> UpdateAsync(int eventId, Guid adminUserId, AdminEventSaveDto dto, string image1, string? image2, string? qrCode)
+
+        public async Task<bool> UpdateAsync(int eventId, Guid adminUserId, AdminEventSaveDto dto, string image1, string? image2, string? qrCode, string? bannerImage)
         {
             using var con = GetConnection();
 
@@ -305,18 +362,152 @@ namespace CRUDAppUsingADO.DataAccess
                     IFSCCode = @IFSCCode,
                     BranchName = @BranchName,
                     UpdatedAt = SYSUTCDATETIME(),
-                    OtherMobileNo=@OtherMobileNo
+                    OtherMobileNo=@OtherMobileNo,
+                    BannerImage = @BannerImage,
+                    RegistrationType = @RegistrationType,
+                    IndividualRegistrationLimit = @IndividualRegistrationLimit,
+                    GroupRegistrationLimit = @GroupRegistrationLimit,
+                    TotalParticipantsInGroup = @TotalParticipantsInGroup
                 WHERE EventId = @EventId
                   AND AdminUserId = @AdminUserId;
 
                 SELECT @@ROWCOUNT;";
 
             using var cmd = new SqlCommand(sql, con);
-            AddEventParameters(cmd, dto, adminUserId, image1, image2, qrCode);
+            AddEventParameters(cmd, dto, adminUserId, image1, image2, qrCode, bannerImage);
             cmd.Parameters.Add("@EventId", SqlDbType.Int).Value = eventId;
             await con.OpenAsync();
             return Convert.ToInt32(await cmd.ExecuteScalarAsync()) > 0;
         }
+
+
+        public async Task SaveDomainsAsync(
+            int eventId,
+            List<AdminEventDomainDto>? domains)
+        {
+            domains ??= new List<AdminEventDomainDto>();
+
+            if (domains.Count > 12)
+                throw new InvalidOperationException(
+                    "Maximum 12 domains are allowed.");
+
+            // Validate before modifying existing records.
+            foreach (var domain in domains)
+            {
+                if (domain == null ||
+                    string.IsNullOrWhiteSpace(domain.DomainName) ||
+                    string.IsNullOrWhiteSpace(domain.InchargeName) ||
+                    string.IsNullOrWhiteSpace(domain.InchargeMobileNo))
+                {
+                    throw new InvalidOperationException(
+                        "Domain name, incharge name and mobile number are required.");
+                }
+            }
+
+            using var con = GetConnection();
+            await con.OpenAsync();
+
+            using var transaction = await con.BeginTransactionAsync();
+
+            try
+            {
+                const string deleteSql = @"
+            DELETE FROM dbo.AdminEventDomains
+            WHERE EventId = @EventId;";
+
+                using (var deleteCmd = new SqlCommand(
+                    deleteSql, con, (SqlTransaction)transaction))
+                {
+                    deleteCmd.Parameters.Add("@EventId", SqlDbType.Int)
+                        .Value = eventId;
+
+                    await deleteCmd.ExecuteNonQueryAsync();
+                }
+
+                const string insertSql = @"
+            INSERT INTO dbo.AdminEventDomains
+            (
+                EventId,
+                DomainName,
+                InchargeName,
+                InchargeMobileNo
+            )
+            VALUES
+            (
+                @EventId,
+                @DomainName,
+                @InchargeName,
+                @InchargeMobileNo
+            );";
+
+                foreach (var domain in domains)
+                {
+                    using var cmd = new SqlCommand(
+                        insertSql, con, (SqlTransaction)transaction);
+
+                    cmd.Parameters.Add("@EventId", SqlDbType.Int)
+                        .Value = eventId;
+
+                    cmd.Parameters.Add("@DomainName", SqlDbType.NVarChar, 150)
+                        .Value = domain.DomainName.Trim();
+
+                    cmd.Parameters.Add("@InchargeName", SqlDbType.NVarChar, 150)
+                        .Value = domain.InchargeName.Trim();
+
+                    cmd.Parameters.Add("@InchargeMobileNo", SqlDbType.NVarChar, 20)
+                        .Value = domain.InchargeMobileNo.Trim();
+
+                    await cmd.ExecuteNonQueryAsync();
+                }
+
+                await transaction.CommitAsync();
+            }
+            catch
+            {
+                await transaction.RollbackAsync();
+                throw;
+            }
+        }
+
+
+        public async Task<List<AdminEventDomainDto>> GetDomainsAsync(int eventId)
+        {
+            var domains = new List<AdminEventDomainDto>();
+
+            const string sql = @"
+        SELECT DomainId, DomainName, InchargeName, InchargeMobileNo
+        FROM dbo.AdminEventDomains
+        WHERE EventId = @EventId
+        ORDER BY DomainId;";
+
+            using var con = GetConnection();
+            using var cmd = new SqlCommand(sql, con);
+
+            cmd.Parameters.Add("@EventId", SqlDbType.Int).Value = eventId;
+
+            await con.OpenAsync();
+
+            using var reader = await cmd.ExecuteReaderAsync();
+
+            while (await reader.ReadAsync())
+            {
+                domains.Add(new AdminEventDomainDto
+                {
+                    DomainId = reader["DomainId"] == DBNull.Value
+                        ? null : Convert.ToInt32(reader["DomainId"]),
+
+                    DomainName = reader["DomainName"]?.ToString() ?? "",
+
+                    InchargeName = reader["InchargeName"]?.ToString() ?? "",
+
+                    InchargeMobileNo =
+                        reader["InchargeMobileNo"]?.ToString() ?? ""
+                });
+            }
+
+            return domains;
+        }
+
 
         public async Task<bool> UpdateAdminStatusAsync(int eventId, Guid adminUserId, bool enabled)
         {
@@ -388,11 +579,15 @@ namespace CRUDAppUsingADO.DataAccess
             while (await reader.ReadAsync())
                 list.Add(Map(reader));
 
+            foreach (var item in list)
+            {
+                item.Domains = await GetDomainsAsync(item.EventId);
+            }
+
             return list;
         }
 
-        public async Task<AdminEventResponseDto?> GetPublicEventByIdAsync(
-    int eventId)
+        public async Task<AdminEventResponseDto?> GetPublicEventByIdAsync(int eventId)
         {
             using var con = GetConnection();
 
@@ -423,8 +618,9 @@ namespace CRUDAppUsingADO.DataAccess
             if (result == null)
                 return null;
 
-            result.GalleryImages =
-                await GetGalleryImagesAsync(eventId);
+            result.GalleryImages = await GetGalleryImagesAsync(eventId);
+
+            result.Domains = await GetDomainsAsync(eventId);
 
             return result;
         }
