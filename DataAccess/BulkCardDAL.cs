@@ -728,5 +728,78 @@ WHERE JobId = @J
 
         return result;
     }
+    public async Task<List<Models.Bulk.PublicCardVerificationDto>>
+    SearchPublicCardsAsync(string search, CancellationToken ct)
+    {
+        var list = new List<Models.Bulk.PublicCardVerificationDto>();
 
+        await using var cn = new SqlConnection(cs);
+        await cn.OpenAsync(ct);
+
+        const string sql = @"
+    SELECT TOP (50)
+        j.JobId,
+        r.RecipientId,
+        r.FullName,
+        r.Text1,
+        r.Text2,
+        r.Text3,
+        r.Text4,
+        d.DesignName,
+        t.TemplateName,
+        br.GeneratedImagePath,
+        br.ProcessedAtUtc
+    FROM dbo.BulkJobRecipients br
+    INNER JOIN dbo.BulkJobs j
+        ON j.JobId = br.JobId
+    INNER JOIN dbo.CardRecipients r
+        ON r.RecipientId = br.RecipientId
+    INNER JOIN dbo.CardDesigns d
+        ON d.CardDesignId = j.CardDesignId
+    LEFT JOIN dbo.tblTemplates t
+        ON t.TemplateId = j.TemplateId
+    WHERE br.Status = 'Success'
+      AND br.GeneratedImagePath IS NOT NULL
+      AND j.JobStatus = 'Completed'
+      AND br.ProcessedAtUtc IS NOT NULL
+      AND
+      (
+          r.FullName LIKE '%' + @Search + '%'
+          OR r.Text1 LIKE '%' + @Search + '%'
+          OR r.Text2 LIKE '%' + @Search + '%'
+          OR r.Text3 LIKE '%' + @Search + '%'
+          OR r.Text4 LIKE '%' + @Search + '%'
+      )
+    ORDER BY br.ProcessedAtUtc DESC;";
+
+        await using var cmd = new SqlCommand(sql, cn);
+        cmd.Parameters.Add("@Search", SqlDbType.NVarChar, 200).Value =
+            search.Trim();
+
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+
+        while (await reader.ReadAsync(ct))
+        {
+            list.Add(new Models.Bulk.PublicCardVerificationDto
+            {
+                JobId = reader.GetGuid(0),
+                RecipientId = reader.GetInt64(1),
+                FullName = reader.IsDBNull(2) ? "" : reader.GetString(2),
+                Text1 = reader.IsDBNull(3) ? null : reader.GetString(3),
+                Text2 = reader.IsDBNull(4) ? null : reader.GetString(4),
+                Text3 = reader.IsDBNull(5) ? null : reader.GetString(5),
+                Text4 = reader.IsDBNull(6) ? null : reader.GetString(6),
+                CertificateName = reader.IsDBNull(7) ? "" : reader.GetString(7),
+                TemplateName = reader.IsDBNull(8) ? null : reader.GetString(8),
+                GeneratedImagePath = reader.IsDBNull(9) ? null : reader.GetString(9),
+                IssueDate = reader.IsDBNull(10) ? null : reader.GetDateTime(10),
+
+                // This currently treats Text1 as the Verification ID.
+                // Change to Text2/Text3/Text4 if that is where you store it.
+                VerificationId = reader.IsDBNull(3) ? null : reader.GetString(3)
+            });
+        }
+
+        return list;
+    }
 }

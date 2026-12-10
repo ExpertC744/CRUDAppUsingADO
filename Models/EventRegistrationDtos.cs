@@ -9,6 +9,9 @@ namespace CRUDAppUsingADO.Models
         public int EventId { get; set; }
 
         [Required]
+        public int DomainId { get; set; }
+
+        [Required]
         public string RegistrationType { get; set; } = "Individual";
 
         public string? GroupName { get; set; }
@@ -19,8 +22,14 @@ namespace CRUDAppUsingADO.Models
         [MinLength(1)]
         [MaxLength(30)]
         public List<EventParticipantDto> Participants { get; set; } = new();
-    }
 
+        // Payment details
+        public string? PaymentTransactionId { get; set; }
+
+        public string? PaymentMode { get; set; }
+
+        public IFormFile? PaymentReceipt { get; set; }
+    }
     public class EventParticipantDto
     {
         [Required, StringLength(150)]

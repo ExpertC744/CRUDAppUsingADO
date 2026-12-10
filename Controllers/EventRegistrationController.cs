@@ -1,5 +1,4 @@
-﻿
-using CRUDAppUsingADO.DataAccess;
+﻿using CRUDAppUsingADO.DataAccess;
 using CRUDAppUsingADO.Models;
 using Microsoft.AspNetCore.Mvc;
 
@@ -13,10 +12,7 @@ namespace CRUDAppUsingADO.Controllers
         private readonly EventRegistrationDAL _registrationDAL;
         private readonly IWebHostEnvironment _environment;
 
-        public EventRegistrationController(
-            AdminEventDAL eventDAL,
-            EventRegistrationDAL registrationDAL,
-            IWebHostEnvironment environment)
+        public EventRegistrationController(AdminEventDAL eventDAL, EventRegistrationDAL registrationDAL, IWebHostEnvironment environment)
         {
             _eventDAL = eventDAL;
             _registrationDAL = registrationDAL;
@@ -86,8 +82,7 @@ namespace CRUDAppUsingADO.Controllers
                     });
             }
 
-            var eventDetails =
-                await _eventDAL.GetPublicEventByIdAsync(dto.EventId);
+            var eventDetails = await _eventDAL.GetPublicEventByIdAsync(dto.EventId);
 
             if (eventDetails == null)
                 return BadRequest(new
