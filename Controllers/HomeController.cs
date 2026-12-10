@@ -488,7 +488,7 @@ namespace CRUDAppUsingADO.Controllers
         }
 
         [AllowAnonymous]
-        [HttpGet("/api/home/survey/events")]
+        [HttpGet("/home/survey/events")]
         public async Task<IActionResult> GetSurveyEvents(
     CancellationToken ct)
         {
@@ -508,7 +508,7 @@ namespace CRUDAppUsingADO.Controllers
         // ---------------------------------------------
 
         [AllowAnonymous]
-        [HttpGet("/api/home/survey/events/{eventId:int}")]
+        [HttpGet("/home/survey/events/{eventId:int}")]
         public async Task<IActionResult> GetSurveyEvent(
             int eventId,
             CancellationToken ct)
@@ -543,7 +543,7 @@ namespace CRUDAppUsingADO.Controllers
         // ---------------------------------------------
 
         [AllowAnonymous]
-        [HttpPost("/api/home/survey/submit")]
+        [HttpPost("/home/survey/submit")]
         public async Task<IActionResult> SubmitSurvey(
             [FromBody] EventSurveyFeedbackDto dto,
             CancellationToken ct)
