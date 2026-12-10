@@ -12,7 +12,10 @@ public sealed class EventSurveyDAL(IConfiguration config)
         ?? throw new InvalidOperationException(
             "DefaultConnection missing.");
 
-    // PUBLIC: Get enabled events for survey
+    // =============================================
+    // 1. PUBLIC: GET ENABLED EVENTS
+    // =============================================
+
     public async Task<List<object>> GetPublicEventsAsync(
         CancellationToken ct)
     {
@@ -22,10 +25,22 @@ public sealed class EventSurveyDAL(IConfiguration config)
         await cn.OpenAsync(ct);
 
         const string sql = @"
-            SELECT nID, sEventTitle
-            FROM dbo.tblAddCertificateEvents
+            SELECT
+                EventId,
+                EventTitle,
+                OrganizationName,
+                EventStartDate,
+                EventCompletionDate,
+                EventTime,
+                Venue,
+                City,
+                State,
+                Country,
+                Image1,
+                BannerImage
+            FROM dbo.AdminEvents
             WHERE nBit = 1
-            ORDER BY nID DESC;";
+            ORDER BY EventId DESC;";
 
         await using var cmd = new SqlCommand(sql, cn);
         await using var reader = await cmd.ExecuteReaderAsync(ct);
@@ -35,15 +50,28 @@ public sealed class EventSurveyDAL(IConfiguration config)
             events.Add(new
             {
                 EventId = reader.GetInt32(0),
-                EventTitle = reader.IsDBNull(1)
-                    ? "" : reader.GetString(1)
+                EventTitle = reader.GetString(1),
+                OrganizationName = reader.GetString(2),
+                EventStartDate = reader.GetDateTime(3),
+                EventCompletionDate = reader.GetDateTime(4),
+                EventTime = reader.GetString(5),
+                Venue = reader.GetString(6),
+                City = reader.GetString(7),
+                State = reader.GetString(8),
+                Country = reader.GetString(9),
+                Image1 = reader.GetString(10),
+                BannerImage = reader.IsDBNull(11)
+                    ? null : reader.GetString(11)
             });
         }
 
         return events;
     }
 
-    // PUBLIC: Get event details
+    // =============================================
+    // 2. PUBLIC: GET EVENT DETAILS
+    // =============================================
+
     public async Task<object?> GetPublicEventByIdAsync(
         int eventId,
         CancellationToken ct)
@@ -52,15 +80,30 @@ public sealed class EventSurveyDAL(IConfiguration config)
         await cn.OpenAsync(ct);
 
         const string sql = @"
-            SELECT nID, sEventTitle
-            FROM dbo.tblAddCertificateEvents
-            WHERE nID = @EventId
+            SELECT
+                EventId,
+                EventTitle,
+                OrganizationName,
+                EventStartDate,
+                EventCompletionDate,
+                EventTime,
+                Venue,
+                City,
+                State,
+                Country,
+                AboutEvent,
+                Instructions,
+                Image1,
+                Image2,
+                BannerImage
+            FROM dbo.AdminEvents
+            WHERE EventId = @EventId
               AND nBit = 1;";
 
         await using var cmd = new SqlCommand(sql, cn);
 
-        cmd.Parameters.Add("@EventId", SqlDbType.Int).Value =
-            eventId;
+        cmd.Parameters.Add("@EventId", SqlDbType.Int)
+            .Value = eventId;
 
         await using var reader = await cmd.ExecuteReaderAsync(ct);
 
@@ -70,12 +113,29 @@ public sealed class EventSurveyDAL(IConfiguration config)
         return new
         {
             EventId = reader.GetInt32(0),
-            EventTitle = reader.IsDBNull(1)
-                ? "" : reader.GetString(1)
+            EventTitle = reader.GetString(1),
+            OrganizationName = reader.GetString(2),
+            EventStartDate = reader.GetDateTime(3),
+            EventCompletionDate = reader.GetDateTime(4),
+            EventTime = reader.GetString(5),
+            Venue = reader.GetString(6),
+            City = reader.GetString(7),
+            State = reader.GetString(8),
+            Country = reader.GetString(9),
+            AboutEvent = reader.GetString(10),
+            Instructions = reader.GetString(11),
+            Image1 = reader.GetString(12),
+            Image2 = reader.IsDBNull(13)
+                ? null : reader.GetString(13),
+            BannerImage = reader.IsDBNull(14)
+                ? null : reader.GetString(14)
         };
     }
 
-    // PUBLIC: Submit feedback and obtain owner from event
+    // =============================================
+    // 3. PUBLIC: SUBMIT SURVEY
+    // =============================================
+
     public async Task<long> SubmitFeedbackAsync(
         EventSurveyFeedbackDto dto,
         CancellationToken ct)
@@ -86,103 +146,115 @@ public sealed class EventSurveyDAL(IConfiguration config)
         await using var tx =
             (SqlTransaction)await cn.BeginTransactionAsync(ct);
 
-        // Get event owner from database.
-        const string eventSql = @"
-            SELECT nAdminID
-            FROM dbo.tblAddCertificateEvents
-            WHERE nID = @EventId
-              AND nBit = 1;";
-
-        Guid adminUserId;
-
-        await using (var eventCmd =
-            new SqlCommand(eventSql, cn, tx))
+        try
         {
-            eventCmd.Parameters.Add("@EventId", SqlDbType.Int)
+            // Get AdminUserId directly from AdminEvents.
+            const string eventSql = @"
+                SELECT AdminUserId
+                FROM dbo.AdminEvents
+                WHERE EventId = @EventId
+                  AND nBit = 1;";
+
+            Guid adminUserId;
+
+            await using (var eventCmd =
+                new SqlCommand(eventSql, cn, tx))
+            {
+                eventCmd.Parameters.Add(
+                    "@EventId", SqlDbType.Int).Value = dto.EventId;
+
+                var result = await eventCmd.ExecuteScalarAsync(ct);
+
+                if (result == null || result == DBNull.Value)
+                    throw new InvalidOperationException(
+                        "Event not found or event is disabled.");
+
+                adminUserId = (Guid)result;
+            }
+
+            const string insertSql = @"
+                INSERT INTO dbo.EventSurveyFeedback
+                (
+                    EventId,
+                    AdminUserId,
+                    FullName,
+                    Email,
+                    Mobile,
+                    Q1OverallRating,
+                    Q2ContentRating,
+                    Q3HearAboutEvent,
+                    Q4EventDuration,
+                    Q5FutureEvents,
+                    CreatedAt
+                )
+                OUTPUT INSERTED.SurveyId
+                VALUES
+                (
+                    @EventId,
+                    @AdminUserId,
+                    @FullName,
+                    @Email,
+                    @Mobile,
+                    @Q1,
+                    @Q2,
+                    @Q3,
+                    @Q4,
+                    @Q5,
+                    SYSUTCDATETIME()
+                );";
+
+            await using var cmd =
+                new SqlCommand(insertSql, cn, tx);
+
+            cmd.Parameters.Add("@EventId", SqlDbType.Int)
                 .Value = dto.EventId;
 
-            var result = await eventCmd.ExecuteScalarAsync(ct);
+            cmd.Parameters.Add("@AdminUserId",
+                SqlDbType.UniqueIdentifier)
+                .Value = adminUserId;
 
-            if (result == null || result == DBNull.Value)
-                throw new InvalidOperationException(
-                    "Event not found or event is disabled.");
+            cmd.Parameters.Add("@FullName", SqlDbType.NVarChar, 200)
+                .Value = dto.FullName.Trim();
 
-            adminUserId = (Guid)result;
+            cmd.Parameters.Add("@Email", SqlDbType.NVarChar, 320)
+                .Value = dto.Email.Trim();
+
+            cmd.Parameters.Add("@Mobile", SqlDbType.NVarChar, 20)
+                .Value = dto.Mobile.Trim();
+
+            cmd.Parameters.Add("@Q1", SqlDbType.Int)
+                .Value = dto.Q1OverallRating;
+
+            cmd.Parameters.Add("@Q2", SqlDbType.Int)
+                .Value = dto.Q2ContentRating;
+
+            cmd.Parameters.Add("@Q3", SqlDbType.NVarChar, 100)
+                .Value = dto.Q3HearAboutEvent;
+
+            cmd.Parameters.Add("@Q4", SqlDbType.NVarChar, 50)
+                .Value = dto.Q4EventDuration;
+
+            cmd.Parameters.Add("@Q5", SqlDbType.NVarChar, 50)
+                .Value = dto.Q5FutureEvents;
+
+            long surveyId = Convert.ToInt64(
+                await cmd.ExecuteScalarAsync(ct));
+
+            await tx.CommitAsync(ct);
+
+            return surveyId;
         }
-
-        const string insertSql = @"
-            INSERT INTO dbo.EventSurveyFeedback
-            (
-                EventId,
-                AdminUserId,
-                FullName,
-                Email,
-                Mobile,
-                Q1OverallRating,
-                Q2ContentRating,
-                Q3HearAboutEvent,
-                Q4EventDuration,
-                Q5FutureEvents,
-                CreatedAt
-            )
-            OUTPUT INSERTED.SurveyId
-            VALUES
-            (
-                @EventId,
-                @AdminUserId,
-                @FullName,
-                @Email,
-                @Mobile,
-                @Q1,
-                @Q2,
-                @Q3,
-                @Q4,
-                @Q5,
-                SYSUTCDATETIME()
-            );";
-
-        await using var cmd =
-            new SqlCommand(insertSql, cn, tx);
-
-        cmd.Parameters.Add("@EventId", SqlDbType.Int)
-            .Value = dto.EventId;
-
-        cmd.Parameters.Add("@AdminUserId", SqlDbType.UniqueIdentifier)
-            .Value = adminUserId;
-
-        cmd.Parameters.Add("@FullName", SqlDbType.NVarChar, 200)
-            .Value = dto.FullName.Trim();
-
-        cmd.Parameters.Add("@Email", SqlDbType.NVarChar, 320)
-            .Value = dto.Email.Trim();
-
-        cmd.Parameters.Add("@Mobile", SqlDbType.NVarChar, 20)
-            .Value = dto.Mobile.Trim();
-
-        cmd.Parameters.Add("@Q1", SqlDbType.Int)
-            .Value = dto.Q1OverallRating;
-
-        cmd.Parameters.Add("@Q2", SqlDbType.Int)
-            .Value = dto.Q2ContentRating;
-
-        cmd.Parameters.Add("@Q3", SqlDbType.NVarChar, 100)
-            .Value = dto.Q3HearAboutEvent;
-
-        cmd.Parameters.Add("@Q4", SqlDbType.NVarChar, 50)
-            .Value = dto.Q4EventDuration;
-
-        cmd.Parameters.Add("@Q5", SqlDbType.NVarChar, 50)
-            .Value = dto.Q5FutureEvents;
-
-        var id = Convert.ToInt64(
-            await cmd.ExecuteScalarAsync(ct));
-
-        await tx.CommitAsync(ct);
-
-        return id;
+        catch
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            throw;
+        }
     }
 
-    // ADMIN: Get feedback records for one admin
+    // =============================================
+    // 4. ADMIN: GET FEEDBACK
+    // =============================================
+
     public async Task<(int TotalRecords, List<object> Data)>
         GetAdminFeedbackAsync(
             Guid adminUserId,
@@ -225,7 +297,7 @@ public sealed class EventSurveyDAL(IConfiguration config)
             SELECT
                 f.SurveyId,
                 f.EventId,
-                e.sEventTitle,
+                e.EventTitle,
                 f.FullName,
                 f.Email,
                 f.Mobile,
@@ -236,8 +308,8 @@ public sealed class EventSurveyDAL(IConfiguration config)
                 f.Q5FutureEvents,
                 f.CreatedAt
             FROM dbo.EventSurveyFeedback f
-            INNER JOIN dbo.tblAddCertificateEvents e
-                ON e.nID = f.EventId
+            INNER JOIN dbo.AdminEvents e
+                ON e.EventId = f.EventId
             WHERE f.AdminUserId = @AdminUserId
               AND (@EventId IS NULL OR f.EventId = @EventId)
             ORDER BY f.SurveyId DESC
@@ -264,10 +336,9 @@ public sealed class EventSurveyDAL(IConfiguration config)
         {
             data.Add(new
             {
-                SurveyId = reader.GetInt64(0),
+                SurveyId = Convert.ToInt64(reader.GetValue(0)),
                 EventId = reader.GetInt32(1),
-                EventTitle = reader.IsDBNull(2)
-                    ? "" : reader.GetString(2),
+                EventTitle = reader.GetString(2),
                 FullName = reader.GetString(3),
                 Email = reader.GetString(4),
                 Mobile = reader.GetString(5),
@@ -283,7 +354,10 @@ public sealed class EventSurveyDAL(IConfiguration config)
         return (totalRecords, data);
     }
 
-    // ADMIN: Survey analytics for a particular event
+    // =============================================
+    // 5. ADMIN: EVENT SURVEY ANALYTICS
+    // =============================================
+
     public async Task<object?> GetSurveySummaryAsync(
         Guid adminUserId,
         int eventId,
@@ -295,43 +369,49 @@ public sealed class EventSurveyDAL(IConfiguration config)
         const string sql = @"
             SELECT
                 COUNT(*) AS TotalResponses,
-                CAST(AVG(CAST(Q1OverallRating AS DECIMAL(10,2)))
-                    AS DECIMAL(10,2)) AS AverageOverallRating,
-                CAST(AVG(CAST(Q2ContentRating AS DECIMAL(10,2)))
-                    AS DECIMAL(10,2)) AS AverageContentRating,
 
-                SUM(CASE WHEN Q1OverallRating >= 4
-                    THEN 1 ELSE 0 END) AS SatisfiedCount,
+                ISNULL(
+                    CAST(AVG(CAST(Q1OverallRating AS DECIMAL(10,2)))
+                    AS DECIMAL(10,2)), 0
+                ) AS AverageOverallRating,
 
-                SUM(CASE WHEN Q3HearAboutEvent = 'Social Media'
-                    THEN 1 ELSE 0 END) AS SocialMedia,
+                ISNULL(
+                    CAST(AVG(CAST(Q2ContentRating AS DECIMAL(10,2)))
+                    AS DECIMAL(10,2)), 0
+                ) AS AverageContentRating,
 
-                SUM(CASE WHEN Q3HearAboutEvent = 'Friend / Colleague'
-                    THEN 1 ELSE 0 END) AS FriendColleague,
+                ISNULL(SUM(CASE WHEN Q1OverallRating >= 4
+                    THEN 1 ELSE 0 END), 0) AS SatisfiedCount,
 
-                SUM(CASE WHEN Q3HearAboutEvent = 'Email'
-                    THEN 1 ELSE 0 END) AS EmailCount,
+                ISNULL(SUM(CASE WHEN Q3HearAboutEvent = 'Social Media'
+                    THEN 1 ELSE 0 END), 0) AS SocialMedia,
 
-                SUM(CASE WHEN Q3HearAboutEvent = 'Other'
-                    THEN 1 ELSE 0 END) AS OtherCount,
+                ISNULL(SUM(CASE WHEN Q3HearAboutEvent = 'Friend / Colleague'
+                    THEN 1 ELSE 0 END), 0) AS FriendColleague,
 
-                SUM(CASE WHEN Q4EventDuration = 'Too Short'
-                    THEN 1 ELSE 0 END) AS TooShort,
+                ISNULL(SUM(CASE WHEN Q3HearAboutEvent = 'Email'
+                    THEN 1 ELSE 0 END), 0) AS EmailCount,
 
-                SUM(CASE WHEN Q4EventDuration = 'Just Right'
-                    THEN 1 ELSE 0 END) AS JustRight,
+                ISNULL(SUM(CASE WHEN Q3HearAboutEvent = 'Other'
+                    THEN 1 ELSE 0 END), 0) AS OtherCount,
 
-                SUM(CASE WHEN Q4EventDuration = 'Too Long'
-                    THEN 1 ELSE 0 END) AS TooLong,
+                ISNULL(SUM(CASE WHEN Q4EventDuration = 'Too Short'
+                    THEN 1 ELSE 0 END), 0) AS TooShort,
 
-                SUM(CASE WHEN Q5FutureEvents = 'Definitely'
-                    THEN 1 ELSE 0 END) AS Definitely,
+                ISNULL(SUM(CASE WHEN Q4EventDuration = 'Just Right'
+                    THEN 1 ELSE 0 END), 0) AS JustRight,
 
-                SUM(CASE WHEN Q5FutureEvents = 'Maybe'
-                    THEN 1 ELSE 0 END) AS Maybe,
+                ISNULL(SUM(CASE WHEN Q4EventDuration = 'Too Long'
+                    THEN 1 ELSE 0 END), 0) AS TooLong,
 
-                SUM(CASE WHEN Q5FutureEvents = 'No'
-                    THEN 1 ELSE 0 END) AS NoCount
+                ISNULL(SUM(CASE WHEN Q5FutureEvents = 'Definitely'
+                    THEN 1 ELSE 0 END), 0) AS Definitely,
+
+                ISNULL(SUM(CASE WHEN Q5FutureEvents = 'Maybe'
+                    THEN 1 ELSE 0 END), 0) AS Maybe,
+
+                ISNULL(SUM(CASE WHEN Q5FutureEvents = 'No'
+                    THEN 1 ELSE 0 END), 0) AS NoCount
 
             FROM dbo.EventSurveyFeedback
             WHERE AdminUserId = @AdminUserId
@@ -353,8 +433,9 @@ public sealed class EventSurveyDAL(IConfiguration config)
         return new
         {
             TotalResponses = r.GetInt32(0),
-            AverageOverallRating = r.IsDBNull(1) ? 0 : r.GetDecimal(1),
-            AverageContentRating = r.IsDBNull(2) ? 0 : r.GetDecimal(2),
+
+            AverageOverallRating = r.GetDecimal(1),
+            AverageContentRating = r.GetDecimal(2),
 
             SatisfiedCount = r.GetInt32(3),
 
