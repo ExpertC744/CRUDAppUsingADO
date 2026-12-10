@@ -544,5 +544,170 @@ public class AdminController : ControllerBase
         });
     }
 
+    [HttpGet("survey-feedback")]
+    public async Task<IActionResult> GetMySurveyFeedback(
+        [FromServices] EventSurveyDAL surveyDAL,
+        [FromQuery] int? eventId,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 10,
+        CancellationToken ct = default)
+    {
+        if (!TryGetUserId(out Guid adminUserId))
+            return Unauthorized(new
+            {
+                success = false,
+                message = "Invalid admin token."
+            });
 
+        if (!await CanAdminAccessAsync(adminUserId))
+            return StatusCode(403, new
+            {
+                success = false,
+                message = "Admin account disabled."
+            });
+
+        if (eventId.HasValue)
+        {
+            var eventDetails = await _eventDAL.GetByIdAsync(
+                eventId.Value, adminUserId);
+
+            if (eventDetails == null)
+                return NotFound(new
+                {
+                    success = false,
+                    message = "Event not found or you do not own this event."
+                });
+        }
+
+        if (page < 1 || pageSize < 1 || pageSize > 100)
+            return BadRequest(new
+            {
+                success = false,
+                message = "Invalid page or page size."
+            });
+
+        var result = await surveyDAL.GetAdminFeedbackAsync(
+            adminUserId,
+            eventId,
+            page,
+            pageSize,
+            ct);
+
+        return Ok(new
+        {
+            success = true,
+            eventId,
+            totalRecords = result.TotalRecords,
+            page,
+            pageSize,
+            totalPages = (int)Math.Ceiling(
+                result.TotalRecords / (double)pageSize),
+            feedback = result.Data
+        });
+    }
+
+
+    // =============================================
+    // GET SURVEY FEEDBACK FOR PARTICULAR EVENT
+    // GET: /admin/events/5/survey-feedback
+    // =============================================
+
+    [HttpGet("events/{eventId:int}/survey-feedback")]
+    public async Task<IActionResult> GetEventSurveyFeedback(
+        int eventId,
+        [FromServices] EventSurveyDAL surveyDAL,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 10,
+        CancellationToken ct = default)
+    {
+        if (!TryGetUserId(out Guid adminUserId))
+            return Unauthorized();
+
+        if (!await CanAdminAccessAsync(adminUserId))
+            return StatusCode(403, new
+            {
+                message = "Admin account disabled."
+            });
+
+        var eventDetails = await _eventDAL.GetByIdAsync(
+            eventId, adminUserId);
+
+        if (eventDetails == null)
+            return NotFound(new
+            {
+                success = false,
+                message = "Event not found or you do not own this event."
+            });
+
+        if (page < 1 || pageSize < 1 || pageSize > 100)
+            return BadRequest(new
+            {
+                message = "Invalid pagination."
+            });
+
+        var result = await surveyDAL.GetAdminFeedbackAsync(
+            adminUserId,
+            eventId,
+            page,
+            pageSize,
+            ct);
+
+        return Ok(new
+        {
+            success = true,
+            eventId,
+            eventName = eventDetails.EventTitle,
+            totalRecords = result.TotalRecords,
+            page,
+            pageSize,
+            totalPages = (int)Math.Ceiling(
+                result.TotalRecords / (double)pageSize),
+            feedback = result.Data
+        });
+    }
+
+
+    // =============================================
+    // EVENT SURVEY ANALYTICS
+    // GET: /admin/survey-feedback/summary/5
+    // =============================================
+
+    [HttpGet("survey-feedback/summary/{eventId:int}")]
+    public async Task<IActionResult> GetSurveySummary(
+        int eventId,
+        [FromServices] EventSurveyDAL surveyDAL,
+        CancellationToken ct = default)
+    {
+        if (!TryGetUserId(out Guid adminUserId))
+            return Unauthorized();
+
+        if (!await CanAdminAccessAsync(adminUserId))
+            return StatusCode(403, new
+            {
+                message = "Admin account disabled."
+            });
+
+        var eventDetails = await _eventDAL.GetByIdAsync(
+            eventId, adminUserId);
+
+        if (eventDetails == null)
+            return NotFound(new
+            {
+                success = false,
+                message = "Event not found or you do not own this event."
+            });
+
+        var summary = await surveyDAL.GetSurveySummaryAsync(
+            adminUserId,
+            eventId,
+            ct);
+
+        return Ok(new
+        {
+            success = true,
+            eventId,
+            eventName = eventDetails.EventTitle,
+            summary
+        });
+    }
 }

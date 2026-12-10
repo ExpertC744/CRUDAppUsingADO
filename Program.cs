@@ -39,7 +39,7 @@ builder.Services.AddScoped<DBHelper>();
 builder.Services.AddScoped<UserDAL>();
 builder.Services.AddScoped<TokenDAL>();
 builder.Services.AddScoped<FeedbackDAL>();
-
+builder.Services.AddScoped<EventSurveyDAL>();
 builder.Services.AddScoped<AttendanceQrService>();
 
 // ==========================================

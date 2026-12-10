@@ -21,11 +21,13 @@ namespace CRUDAppUsingADO.Controllers
         private readonly EventRegistrationDAL _registrationDAL;
         private readonly EventAttendanceDAL _attendanceDAL;
         private readonly SendGridEmailService _emailService;
+        private readonly BulkCardDAL _bulkCardDAL;
+        private readonly EventSurveyDAL _surveyDAL;
 
         private const string AdminUserId = "ADMIN_USER_ID";
 
         public HomeController(FeedbackDAL feedbackDAL, AdminEventDAL eventDAL, SubscriptionDAL subscriptionDal, PromoCodeDAL promoCodeDAL, ContactUsDAL contactUsDAL, EventRegistrationDAL registrationDAL,
-        EventAttendanceDAL attendanceDAL, SendGridEmailService emailService)
+        EventAttendanceDAL attendanceDAL, SendGridEmailService emailService, BulkCardDAL bulkCardDAL, EventSurveyDAL surveyDAL)
         {
             _feedbackDAL = feedbackDAL;
             _eventDAL = eventDAL;
@@ -35,6 +37,8 @@ namespace CRUDAppUsingADO.Controllers
             _registrationDAL = registrationDAL;
             _attendanceDAL = attendanceDAL;
             _emailService = emailService;
+            _bulkCardDAL = bulkCardDAL;
+            _surveyDAL = surveyDAL;
         }
 
         // GET: api/home/feedback
@@ -413,5 +417,209 @@ namespace CRUDAppUsingADO.Controllers
             });
         }
 
+
+        //--------------------
+        [AllowAnonymous]
+        [HttpGet("/verification/search")]
+        public async Task<IActionResult> SearchCards(
+    [FromQuery] string? search,
+    CancellationToken ct)
+        {
+            if (string.IsNullOrWhiteSpace(search))
+            {
+                return BadRequest(new
+                {
+                    success = false,
+                    message = "Please enter Name or Verification ID."
+                });
+            }
+
+            search = search.Trim();
+
+            if (search.Length < 2 || search.Length > 200)
+            {
+                return BadRequest(new
+                {
+                    success = false,
+                    message = "Search must contain 2 to 200 characters."
+                });
+            }
+
+            var results = await _bulkCardDAL.SearchPublicCardsAsync(
+                search, ct);
+
+            if (results.Count == 0)
+            {
+                return NotFound(new
+                {
+                    success = false,
+                    message = "No certificate found."
+                });
+            }
+
+            return Ok(new
+            {
+                success = true,
+                totalRecords = results.Count,
+
+                data = results.Select(x => new
+                {
+                    x.JobId,
+                    x.RecipientId,
+                    x.FullName,
+                    x.VerificationId,
+
+                    certificate = x.CertificateName,
+                    eventOrOrganization = x.TemplateName,
+
+                    issueDate = x.IssueDate,
+
+                    cardImage = x.GeneratedImagePath,
+
+                    customFields = new
+                    {
+                        x.Text1,
+                        x.Text2,
+                        x.Text3,
+                        x.Text4
+                    }
+                })
+            });
+        }
+
+        [AllowAnonymous]
+        [HttpGet("/api/home/survey/events")]
+        public async Task<IActionResult> GetSurveyEvents(
+    CancellationToken ct)
+        {
+            var events = await _surveyDAL.GetPublicEventsAsync(ct);
+
+            return Ok(new
+            {
+                success = true,
+                totalRecords = events.Count,
+                events
+            });
+        }
+
+        // ---------------------------------------------
+        // GET: api/home/survey/events/5
+        // PUBLIC: Get selected event
+        // ---------------------------------------------
+
+        [AllowAnonymous]
+        [HttpGet("/api/home/survey/events/{eventId:int}")]
+        public async Task<IActionResult> GetSurveyEvent(
+            int eventId,
+            CancellationToken ct)
+        {
+            if (eventId <= 0)
+                return BadRequest(new
+                {
+                    success = false,
+                    message = "Invalid event ID."
+                });
+
+            var eventDetails =
+                await _surveyDAL.GetPublicEventByIdAsync(eventId, ct);
+
+            if (eventDetails == null)
+                return NotFound(new
+                {
+                    success = false,
+                    message = "Event not found or disabled."
+                });
+
+            return Ok(new
+            {
+                success = true,
+                eventDetails
+            });
+        }
+
+        // ---------------------------------------------
+        // POST: api/home/survey/submit
+        // PUBLIC: Submit event feedback
+        // ---------------------------------------------
+
+        [AllowAnonymous]
+        [HttpPost("/api/home/survey/submit")]
+        public async Task<IActionResult> SubmitSurvey(
+            [FromBody] EventSurveyFeedbackDto dto,
+            CancellationToken ct)
+        {
+            if (!ModelState.IsValid)
+                return BadRequest(new
+                {
+                    success = false,
+                    message = "Invalid survey information.",
+                    errors = ModelState
+                });
+
+            var validSources = new[]
+            {
+        "Social Media",
+        "Friend / Colleague",
+        "Email",
+        "Other"
+    };
+
+            var validDurations = new[]
+            {
+        "Too Short",
+        "Just Right",
+        "Too Long"
+    };
+
+            var validFutureAnswers = new[]
+            {
+        "Definitely",
+        "Maybe",
+        "No"
+    };
+
+            if (!validSources.Contains(dto.Q3HearAboutEvent) ||
+                !validDurations.Contains(dto.Q4EventDuration) ||
+                !validFutureAnswers.Contains(dto.Q5FutureEvents))
+            {
+                return BadRequest(new
+                {
+                    success = false,
+                    message = "Invalid survey answer selected."
+                });
+            }
+
+            if (string.IsNullOrWhiteSpace(dto.FullName) ||
+                string.IsNullOrWhiteSpace(dto.Mobile))
+            {
+                return BadRequest(new
+                {
+                    success = false,
+                    message = "Name and mobile are required."
+                });
+            }
+
+            try
+            {
+                long surveyId = await _surveyDAL.SubmitFeedbackAsync(
+                    dto, ct);
+
+                return Ok(new
+                {
+                    success = true,
+                    message = "Thank you! Your feedback submitted successfully.",
+                    surveyId,
+                    eventId = dto.EventId
+                });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new
+                {
+                    success = false,
+                    message = ex.Message
+                });
+            }
+        }
     }
 }
