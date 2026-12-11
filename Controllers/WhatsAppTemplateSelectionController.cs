@@ -46,9 +46,7 @@ public sealed class WhatsAppTemplateSelectionController(
 
     // GET: api/admin/whatsapp-templates/10
     [HttpGet("{id:long}")]
-    public async Task<IActionResult> GetTemplate(
-        long id,
-        CancellationToken ct)
+    public async Task<IActionResult> GetTemplate(long id, CancellationToken ct)
     {
         if (id <= 0)
         {
