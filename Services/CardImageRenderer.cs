@@ -315,4 +315,75 @@ public sealed class CardImageRenderer
             font,
             paint);
     }
+
+
+    public async Task<string> GeneratePdfFromImageAsync(
+        string generatedImageUrl,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(generatedImageUrl))
+            throw new InvalidOperationException("Generated image URL is missing.");
+
+        string relativePath = Uri.UnescapeDataString(
+            generatedImageUrl.Trim().Replace('\\', '/').TrimStart('/'));
+
+        if (Path.IsPathRooted(relativePath) ||
+            relativePath.Split('/').Any(x => x == ".."))
+        {
+            throw new InvalidOperationException("Invalid generated image path.");
+        }
+
+        string webRoot = _environment.WebRootPath
+            ?? Path.Combine(_environment.ContentRootPath, "wwwroot");
+
+        string imagePath = Path.GetFullPath(
+            Path.Combine(webRoot, relativePath));
+
+        string root = Path.GetFullPath(webRoot)
+            .TrimEnd(Path.DirectorySeparatorChar) +
+            Path.DirectorySeparatorChar;
+
+        if (!imagePath.StartsWith(
+            root,
+            StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("Invalid generated image location.");
+        }
+
+        if (!File.Exists(imagePath))
+            throw new FileNotFoundException(
+                "Generated PNG file not found.", imagePath);
+
+        string pdfPath = Path.ChangeExtension(imagePath, ".pdf");
+
+        using var bitmap = SKBitmap.Decode(imagePath)
+            ?? throw new InvalidOperationException(
+                "Unable to decode generated PNG.");
+
+        using (var document = SKDocument.CreatePdf(pdfPath))
+        {
+            var canvas = document.BeginPage(bitmap.Width, bitmap.Height);
+
+            canvas.DrawBitmap(
+                bitmap,
+                new SKRect(0, 0, bitmap.Width, bitmap.Height));
+
+            document.EndPage();
+            document.Close();
+        }
+
+        ct.ThrowIfCancellationRequested();
+
+        _logger.LogInformation(
+            "PDF generated successfully: {PdfPath}", pdfPath);
+
+        string pdfRelativePath = Path.GetRelativePath(
+            webRoot, pdfPath).Replace('\\', '/');
+
+        return "/" + string.Join(
+            "/",
+            pdfRelativePath.Split('/')
+                .Select(Uri.EscapeDataString));
+    }
+
 }

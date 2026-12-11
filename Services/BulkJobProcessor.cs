@@ -64,13 +64,10 @@ public sealed class BulkJobProcessor
                     ct);
 
                 // 4. Validate output type
-                if (!string.Equals(
-                    job.OutputType,
-                    "Image",
-                    StringComparison.OrdinalIgnoreCase))
+                if (job.OutputType is not ("Image" or "PDF"))
                 {
                     throw new NotSupportedException(
-                        $"Output type '{job.OutputType}' is not implemented. Currently only Image is supported.");
+                        $"Unsupported output type: {job.OutputType}");
                 }
 
                 // 5. Generate personalized image
@@ -81,8 +78,18 @@ public sealed class BulkJobProcessor
 
                 if (string.IsNullOrWhiteSpace(generatedImage))
                 {
-                    throw new InvalidOperationException(
-                        "Image renderer returned an empty image path.");
+                    throw new InvalidOperationException("Image renderer returned an empty image path.");
+                }
+
+                // Generate a real PDF when the selected WhatsApp template
+                // requires a document.
+                string? generatedPdf = null;
+
+                if (job.TemplateSendType == 4)
+                {
+                    generatedPdf = await _renderer.GeneratePdfFromImageAsync(
+                        generatedImage,
+                        ct);
                 }
 
                 // 6. Read recipient details
@@ -116,49 +123,101 @@ public sealed class BulkJobProcessor
 
                 // 7. Build public image URL
                 // 7. Build public image URL only when WhatsApp needs media.
+                //            string? mediaUrl = null;
+
+                //            bool whatsappNeedsMedia =
+                //                sendWhatsApp &&
+                //                job.TemplateSendType is 2 or 3 or 4;
+
+                //            if (whatsappNeedsMedia)
+                //            {
+                //                string publicBaseUrl =
+                //_configuration["BhashSMS:BulkMedia:PublicBaseUrl"]?.TrimEnd('/')
+                //?? throw new InvalidOperationException(
+                //    "BhashSMS:BulkMedia:PublicBaseUrl is missing from configuration.");
+
+                //                if (!Uri.TryCreate(
+                //                        publicBaseUrl,
+                //                        UriKind.Absolute,
+                //                        out var publicUri) ||
+                //                    publicUri.Scheme != Uri.UriSchemeHttps)
+                //                {
+                //                    throw new InvalidOperationException(
+                //                        "BulkMedia:PublicBaseUrl must be a valid HTTPS URL.");
+                //                }
+
+                //                mediaUrl = publicBaseUrl + "/" +
+                //                    generatedImage.TrimStart('/');
+                //            }
+
+
                 string? mediaUrl = null;
 
-                bool whatsappNeedsMedia =
-                    sendWhatsApp &&
-                    job.TemplateSendType is 2 or 3 or 4;
-
-                if (whatsappNeedsMedia)
+                if (sendWhatsApp)
                 {
                     string publicBaseUrl =
-    _configuration["BhashSMS:BulkMedia:PublicBaseUrl"]?.TrimEnd('/')
-    ?? throw new InvalidOperationException(
-        "BhashSMS:BulkMedia:PublicBaseUrl is missing from configuration.");
+                        _configuration["BhashSMS:BulkMedia:PublicBaseUrl"]?.TrimEnd('/')
+                        ?? throw new InvalidOperationException(
+                            "BhashSMS:BulkMedia:PublicBaseUrl is missing.");
 
                     if (!Uri.TryCreate(
-                            publicBaseUrl,
-                            UriKind.Absolute,
-                            out var publicUri) ||
+                        publicBaseUrl,
+                        UriKind.Absolute,
+                        out var publicUri) ||
                         publicUri.Scheme != Uri.UriSchemeHttps)
                     {
                         throw new InvalidOperationException(
                             "BulkMedia:PublicBaseUrl must be a valid HTTPS URL.");
                     }
 
-                    mediaUrl = publicBaseUrl + "/" +
-                        generatedImage.TrimStart('/');
+                    switch (job.TemplateSendType)
+                    {
+                        case 1:
+                            // Text only. No media required.
+                            mediaUrl = null;
+                            break;
+
+                        case 2:
+                            // Text + Image.
+                            mediaUrl = publicBaseUrl + "/" +
+                                generatedImage.TrimStart('/');
+                            break;
+
+                        case 3:
+                            // Text + Video.
+                            // This must be an actual hosted MP4 URL.
+                            mediaUrl =
+                                _configuration["BhashSMS:BulkMedia:VideoUrl"];
+
+                            if (string.IsNullOrWhiteSpace(mediaUrl) ||
+                                !Uri.TryCreate(mediaUrl, UriKind.Absolute, out var videoUri) ||
+                                videoUri.Scheme != Uri.UriSchemeHttps)
+                            {
+                                throw new InvalidOperationException(
+                                    "A valid HTTPS MP4 VideoUrl is required.");
+                            }
+
+                            break;
+
+                        case 4:
+                            // Text + PDF document.
+                            if (string.IsNullOrWhiteSpace(generatedPdf))
+                            {
+                                throw new InvalidOperationException(
+                                    "Generated PDF URL is missing.");
+                            }
+
+                            mediaUrl = publicBaseUrl + "/" +
+                                generatedPdf.TrimStart('/');
+                            break;
+
+                        default:
+                            throw new InvalidOperationException(
+                                $"Unsupported WhatsApp SendType: {job.TemplateSendType}");
+                    }
                 }
-                //            string publicBaseUrl =
-                //_configuration["BulkMedia:PublicBaseUrl"]?.TrimEnd('/')
-                //?? throw new InvalidOperationException(
-                //    "BulkMedia:PublicBaseUrl is missing from configuration.");
 
-                //            if (!Uri.TryCreate(
-                //                    publicBaseUrl,
-                //                    UriKind.Absolute,
-                //                    out var publicUri) ||
-                //                publicUri.Scheme != Uri.UriSchemeHttps)
-                //            {
-                //                throw new InvalidOperationException(
-                //                    "BulkMedia:PublicBaseUrl must be a valid HTTPS URL.");
-                //            }
-
-                //            string mediaUrl = publicBaseUrl + "/" +
-                //                generatedImage.TrimStart('/');
+                
 
                 // 8. Prepare WhatsApp template parameters
                 var parameterValues = new Dictionary<int, string>
