@@ -1,5 +1,6 @@
 ﻿using CRUDAppUsingADO.DataAccess;
 using CRUDAppUsingADO.Models;
+using DocumentFormat.OpenXml.Spreadsheet;
 using Microsoft.AspNetCore.Mvc;
 
 namespace CRUDAppUsingADO.Controllers
@@ -41,17 +42,14 @@ namespace CRUDAppUsingADO.Controllers
                     message = "Invalid registration type."
                 });
 
-            if (dto.Participants == null ||
-                dto.Participants.Count == 0 ||
-                dto.Participants.Count > 30)
+            if (dto.Participants == null || dto.Participants.Count == 0 || dto.Participants.Count > 30)
                 return BadRequest(new
                 {
                     success = false,
                     message = "Registration must contain between 1 and 30 participants."
                 });
 
-            if (dto.RegistrationType == "Individual" &&
-                dto.Participants.Count != 1)
+            if (dto.RegistrationType == "Individual" && dto.Participants.Count != 1)
                 return BadRequest(new
                 {
                     success = false,
@@ -91,6 +89,46 @@ namespace CRUDAppUsingADO.Controllers
                     message = "Event is unavailable or registration has expired."
                 });
 
+            // Get selected domain from database
+            var domain = await _registrationDAL.GetDomainAsync(
+                dto.EventId,
+                dto.DomainId);
+
+            if (domain == null)
+            {
+                return BadRequest(new
+                {
+                    success = false,
+                    message = "Selected domain does not belong to this event."
+                });
+            }
+
+            // Payment validation
+            if (eventDetails.EntryFee > 0)
+            {
+                if (dto.PaymentReceipt == null || dto.PaymentReceipt.Length == 0)
+                {
+                    return BadRequest(new
+                    {
+                        success = false,
+                        message = "Please upload payment receipt."
+                    });
+                }
+
+                if (string.IsNullOrWhiteSpace(dto.UTRNumber))
+                {
+                    return BadRequest(new
+                    {
+                        success = false,
+                        message = "UTR number is required."
+                    });
+                }
+            }
+
+            // Declare these before the try block
+            string? paymentReceiptPath = null;
+            string? paymentReceiptName = null;
+
             // Validate each participant
             for (int i = 0; i < dto.Participants.Count; i++)
             {
@@ -103,9 +141,7 @@ namespace CRUDAppUsingADO.Controllers
                         message = $"Participant {i + 1}: Full name is required."
                     });
 
-                if (p.DOB == default ||
-                    p.DOB.Date > DateTime.Today ||
-                    CalculateAge(p.DOB) > 120)
+                if (p.DOB == default || p.DOB.Date > DateTime.Today || CalculateAge(p.DOB) > 120)
                     return BadRequest(new
                     {
                         success = false,
@@ -128,8 +164,7 @@ namespace CRUDAppUsingADO.Controllers
                     });
 
                 // Student and Fresher validation
-                if (p.RegistrationCategory == "Student" ||
-                    p.RegistrationCategory == "Fresher")
+                if (p.RegistrationCategory == "Student" || p.RegistrationCategory == "Fresher")
                 {
                     if (string.IsNullOrWhiteSpace(p.CollegeName))
                         return BadRequest(new
@@ -195,22 +230,89 @@ namespace CRUDAppUsingADO.Controllers
                     p.Branch = null;
                     p.AcademicYear = null;
                 }
+
+
             }
 
             var savedFiles = new List<string>();
+
 
             try
             {
                 var imagePaths = new List<string?>();
 
-                var root = _environment.WebRootPath ??
-                    Path.Combine(_environment.ContentRootPath, "wwwroot");
+                var root = _environment.WebRootPath
+                    ?? Path.Combine(_environment.ContentRootPath, "wwwroot");
 
-                var folder = Path.Combine(
-                    root, "uploads", "event-participants");
+                // Create participant image folder
+                var participantFolder = Path.Combine(
+                    root,
+                    "uploads",
+                    "event-participants");
 
-                Directory.CreateDirectory(folder);
+                Directory.CreateDirectory(participantFolder);
 
+                // Upload payment receipt only once
+                if (dto.PaymentReceipt != null && dto.PaymentReceipt.Length > 0)
+                {
+                    const long maxReceiptSize = 5 * 1024 * 1024;
+
+                    if (dto.PaymentReceipt.Length > maxReceiptSize)
+                    {
+                        return BadRequest(new
+                        {
+                            success = false,
+                            message = "Payment receipt must not exceed 5 MB."
+                        });
+                    }
+
+                    string receiptExtension = Path.GetExtension(
+                        dto.PaymentReceipt.FileName).ToLowerInvariant();
+
+                    string[] allowedReceiptExtensions =
+                    {
+            ".jpg", ".jpeg", ".png", ".webp", ".pdf"
+        };
+
+                    if (!allowedReceiptExtensions.Contains(receiptExtension))
+                    {
+                        return BadRequest(new
+                        {
+                            success = false,
+                            message = "Only JPG, JPEG, PNG, WEBP and PDF receipts are allowed."
+                        });
+                    }
+
+                    var receiptFolder = Path.Combine(
+                        root,
+                        "uploads",
+                        "event-registration-payments");
+
+                    Directory.CreateDirectory(receiptFolder);
+
+                    string receiptFileName = $"{Guid.NewGuid():N}{receiptExtension}";
+
+                    string receiptPhysicalPath = Path.Combine(
+                        receiptFolder,
+                        receiptFileName);
+
+                    await using (var stream = new FileStream(
+                        receiptPhysicalPath,
+                        FileMode.CreateNew))
+                    {
+                        await dto.PaymentReceipt.CopyToAsync(stream);
+                    }
+
+                    paymentReceiptPath =
+                        $"/uploads/event-registration-payments/{receiptFileName}";
+
+                    paymentReceiptName = Path.GetFileName(
+                        dto.PaymentReceipt.FileName);
+
+                    savedFiles.Add(receiptPhysicalPath);
+                }
+
+                // Upload participant profile images
                 foreach (var participant in dto.Participants)
                 {
                     string? imageUrl = null;
@@ -219,73 +321,101 @@ namespace CRUDAppUsingADO.Controllers
                     {
                         var file = participant.ProfileImage;
 
-                        if (file.Length == 0 ||
-                            file.Length > 5 * 1024 * 1024)
-                            return BadRequest(new
-                            {
-                                success = false,
-                                message = "Each profile image must be between 1 byte and 5 MB."
-                            });
-
-                        var extension = Path.GetExtension(file.FileName)
-                            .ToLowerInvariant();
-
-                        var allowed = new[]
+                        if (file.Length == 0 || file.Length > 5 * 1024 * 1024)
                         {
-                            ".jpg", ".jpeg", ".png", ".svg"
-                        };
+                            throw new InvalidOperationException(
+                                "Each profile image must be between 1 byte and 5 MB.");
+                        }
 
-                        if (!allowed.Contains(extension))
-                            return BadRequest(new
-                            {
-                                success = false,
-                                message = "Only JPG, JPEG, PNG and SVG are allowed."
-                            });
+                        string extension = Path.GetExtension(
+                            file.FileName).ToLowerInvariant();
 
-                        var fileName = $"{Guid.NewGuid():N}{extension}";
-                        var filePath = Path.Combine(folder, fileName);
+                        string[] allowedExtensions =
+                        {
+                ".jpg", ".jpeg", ".png"
+            };
+
+                        if (!allowedExtensions.Contains(extension))
+                        {
+                            throw new InvalidOperationException(
+                                "Only JPG, JPEG and PNG profile images are allowed.");
+                        }
+
+                        string fileName = $"{Guid.NewGuid():N}{extension}";
+
+                        string filePath = Path.Combine(
+                            participantFolder,
+                            fileName);
 
                         await using (var stream = new FileStream(
-                            filePath, FileMode.CreateNew))
+                            filePath,
+                            FileMode.CreateNew))
                         {
                             await file.CopyToAsync(stream);
                         }
 
                         imageUrl = $"/uploads/event-participants/{fileName}";
+
                         savedFiles.Add(filePath);
                     }
 
                     imagePaths.Add(imageUrl);
                 }
 
-                int registrationId =
-                    await _registrationDAL.SaveRegistrationAsync(
-                        dto,
-                        imagePaths,
-                        eventDetails.EntryFee);
+                // Save registration and participants in database
+                int registrationId = await _registrationDAL.SaveRegistrationAsync(
+                    dto,
+                    imagePaths,
+                    eventDetails.EntryFee,
+                    domain,
+                    paymentReceiptPath,
+                    paymentReceiptName);
 
                 return Ok(new
                 {
                     success = true,
-                    message = "Event registration completed successfully.",
+                    message = "Event registration submitted successfully.",
+
                     registrationId,
                     eventId = dto.EventId,
                     registrationType = dto.RegistrationType,
+
                     totalParticipants = dto.Participants.Count,
-                    totalAmount = eventDetails.EntryFee *
-                                  dto.Participants.Count
+                    totalAmount = eventDetails.EntryFee * dto.Participants.Count,
+
+                    domain = new
+                    {
+                        domain.DomainId,
+                        domain.DomainName,
+                        domain.InchargeName,
+                        domain.InchargeMobileNo
+                    },
+
+                    payment = new
+                    {
+                        paymentReceiptPath,
+                        paymentReceiptName,
+                        dto.UTRNumber,
+                        paymentStatus = eventDetails.EntryFee > 0
+                            ? "Pending"
+                            : "NotRequired"
+                    }
                 });
             }
             catch
             {
+                // Delete uploaded files if registration fails
                 foreach (var path in savedFiles)
                 {
                     if (System.IO.File.Exists(path))
+                    {
                         System.IO.File.Delete(path);
+                    }
                 }
 
                 throw;
             }
+
         }
 
         private static int CalculateAge(DateTime dob)
@@ -298,5 +428,6 @@ namespace CRUDAppUsingADO.Controllers
 
             return age;
         }
+
     }
 }

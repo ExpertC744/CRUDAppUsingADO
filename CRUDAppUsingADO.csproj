@@ -40,6 +40,7 @@
 
   <ItemGroup>
     <Folder Include="wwwroot\QrAttendence\" />
+    <Folder Include="wwwroot\uploads\event-registration-payments\" />
     <Folder Include="wwwroot\uploads\QrAttendence\" />
   </ItemGroup>
 
