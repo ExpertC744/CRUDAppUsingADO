@@ -61,7 +61,7 @@ builder.Services.AddScoped<WhatsAppTemplateSelectionDAL>();
 // Bulk job processing
 builder.Services.AddScoped<CardImageRenderer>();
 builder.Services.AddScoped<BulkJobProcessor>();
-
+builder.Services.AddScoped<FeedbackOfEventDAL>();
 // Background worker
 builder.Services.AddHostedService<BulkJobBackgroundService>();
 
