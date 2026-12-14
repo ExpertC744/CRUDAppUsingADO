@@ -90,14 +90,16 @@ namespace CRUDAppUsingADO.Controllers
                 });
             }
 
-            var eventDetails = await _eventDAL.GetPublicEventByIdAsync(eventId);
+            bool eventAvailable =
+    await _feedbackOfEventDAL.IsPublicEventAvailableForFeedbackAsync(
+        eventId, cancellationToken);
 
-            if (eventDetails == null)
+            if (!eventAvailable)
             {
                 return NotFound(new
                 {
                     success = false,
-                    message = "Event not found or not available."
+                    message = "Event not found, disabled, or not approved."
                 });
             }
 
