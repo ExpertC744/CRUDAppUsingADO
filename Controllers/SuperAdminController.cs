@@ -1,5 +1,4 @@
-﻿
-using CRUDAppUsingADO.DataAccess;
+﻿using CRUDAppUsingADO.DataAccess;
 using CRUDAppUsingADO.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -64,8 +63,12 @@ namespace CRUDAppUsingADO.Controllers
         }
 
         // PATCH: api/superadmin/feedback/5/status
-        [HttpPatch("feedback/{feedbackId:int}/status")]
-        public async Task<IActionResult> SetFeedbackStatus(int feedbackId, [FromBody] FeedbackStatusDto dto)
+
+        // POST: api/superadmin/feedback/5/status
+        [HttpPost("feedback/{feedbackId:int}/status")]
+        public async Task<IActionResult> SetFeedbackStatus(
+            int feedbackId,
+            [FromBody] FeedbackStatusDto dto)
         {
             if (feedbackId <= 0)
             {
@@ -77,9 +80,16 @@ namespace CRUDAppUsingADO.Controllers
             }
 
             if (dto == null)
-                return BadRequest(new { message = "Invalid request." });
+            {
+                return BadRequest(new
+                {
+                    success = false,
+                    message = "Invalid request."
+                });
+            }
 
-            bool updated = await _feedbackDAL.SetFeedbackStatusAsync(feedbackId, dto.nBit);
+            bool updated = await _feedbackDAL.SetFeedbackStatusAsync(
+                feedbackId, dto.nBit);
 
             if (!updated)
             {
@@ -101,6 +111,7 @@ namespace CRUDAppUsingADO.Controllers
             });
         }
 
+
         // GET: api/superadmin/admins
         // Returns all Admin users.
         [HttpGet("admins")]
@@ -119,8 +130,12 @@ namespace CRUDAppUsingADO.Controllers
 
         // PATCH: api/superadmin/admins/{userId}/status
         // Body: { "nBit": true } or { "nBit": false }
-        [HttpPatch("admins/{userId:guid}/status")]
-        public async Task<IActionResult> UpdateAdminStatus(Guid userId, [FromBody] AdminStatusDto dto)
+
+        // POST: api/superadmin/admins/{userId}/status
+        [HttpPost("admins/{userId:guid}/status")]
+        public async Task<IActionResult> UpdateAdminStatus(
+            Guid userId,
+            [FromBody] AdminStatusDto dto)
         {
             if (userId == Guid.Empty)
             {
@@ -165,19 +180,38 @@ namespace CRUDAppUsingADO.Controllers
             });
         }
 
-        // PATCH: api/superadmin/events/5/approval
-        [HttpPatch("events/{eventId:int}/approval")]
-        public async Task<IActionResult> UpdateEventApproval(int eventId, [FromBody] AdminEventApprovalDto dto)
+
+
+        // POST: api/superadmin/events/5/approval
+        [HttpPost("events/{eventId:int}/approval")]
+        public async Task<IActionResult> UpdateEventApproval(
+            int eventId,
+            [FromBody] AdminEventApprovalDto dto)
         {
             if (eventId <= 0)
-                return BadRequest(new { message = "Invalid Event ID." });
+                return BadRequest(new
+                {
+                    success = false,
+                    message = "Invalid Event ID."
+                });
+
+            if (dto == null)
+                return BadRequest(new
+                {
+                    success = false,
+                    message = "Invalid request."
+                });
 
             bool updated = await _adminEventDAL.UpdateSuperAdminStatusAsync(
                 eventId,
                 dto.nSABit);
 
             if (!updated)
-                return NotFound(new { message = "Event not found." });
+                return NotFound(new
+                {
+                    success = false,
+                    message = "Event not found."
+                });
 
             return Ok(new
             {
@@ -189,6 +223,7 @@ namespace CRUDAppUsingADO.Controllers
                     : "Event disabled by SuperAdmin."
             });
         }
+
 
 
 
@@ -278,18 +313,36 @@ namespace CRUDAppUsingADO.Controllers
         }
 
         // PATCH: api/superadmin/template-admins/5/status
-        [HttpPatch("template-admins/{id:int}/status")]
+
+        // POST: api/superadmin/template-admins/5/status
+        [HttpPost("template-admins/{id:int}/status")]
         public async Task<IActionResult> UpdateTemplateAdminStatus(
-            int id, [FromBody] TemplateStatusDto dto)
+            int id,
+            [FromBody] TemplateStatusDto dto)
         {
             if (id <= 0)
-                return BadRequest(new { message = "Invalid Template Admin ID." });
+                return BadRequest(new
+                {
+                    success = false,
+                    message = "Invalid Template Admin ID."
+                });
+
+            if (dto == null)
+                return BadRequest(new
+                {
+                    success = false,
+                    message = "Invalid request."
+                });
 
             bool updated = await _templateDAL.UpdateTemplateAdminStatusAsync(
                 id, dto.nBit);
 
             if (!updated)
-                return NotFound(new { message = "Template Admin not found." });
+                return NotFound(new
+                {
+                    success = false,
+                    message = "Template Admin not found."
+                });
 
             return Ok(new
             {
@@ -301,6 +354,7 @@ namespace CRUDAppUsingADO.Controllers
                     : "Template Admin disabled successfully."
             });
         }
+
 
 
 
@@ -400,18 +454,36 @@ namespace CRUDAppUsingADO.Controllers
         }
 
         // PATCH: api/superadmin/templates/5/status
-        [HttpPatch("templates/{id:int}/status")]
+
+        // POST: api/superadmin/templates/5/status
+        [HttpPost("templates/{id:int}/status")]
         public async Task<IActionResult> UpdateTemplateStatus(
-            int id, [FromBody] TemplateStatusDto dto)
+            int id,
+            [FromBody] TemplateStatusDto dto)
         {
             if (id <= 0)
-                return BadRequest(new { message = "Invalid Template ID." });
+                return BadRequest(new
+                {
+                    success = false,
+                    message = "Invalid Template ID."
+                });
+
+            if (dto == null)
+                return BadRequest(new
+                {
+                    success = false,
+                    message = "Invalid request."
+                });
 
             bool updated = await _templateDAL.UpdateTemplateStatusAsync(
                 id, dto.nBit);
 
             if (!updated)
-                return NotFound(new { message = "Template not found." });
+                return NotFound(new
+                {
+                    success = false,
+                    message = "Template not found."
+                });
 
             return Ok(new
             {
@@ -423,6 +495,7 @@ namespace CRUDAppUsingADO.Controllers
                     : "Template disabled successfully."
             });
         }
+
 
 
         // ============================================
@@ -536,21 +609,35 @@ namespace CRUDAppUsingADO.Controllers
         }
 
         // PATCH: api/superadmin/plans/5/status
-        [HttpPatch("plans/{id:int}/status")]
+
+        [HttpPost("plans/{id:int}/status")]
         public async Task<IActionResult> UpdatePlanStatus(
-            int id, [FromBody] SubscriptionStatusDto dto)
+    int id,
+    [FromBody] SubscriptionStatusDto dto)
         {
             if (id <= 0)
-                return BadRequest(new { success = false, message = "Invalid plan ID." });
+                return BadRequest(new
+                {
+                    success = false,
+                    message = "Invalid plan ID."
+                });
 
             if (dto == null)
-                return BadRequest(new { success = false, message = "Invalid request." });
+                return BadRequest(new
+                {
+                    success = false,
+                    message = "Invalid request."
+                });
 
             bool updated = await _subscriptionDAL.UpdatePlanStatusAsync(
                 id, dto.IsActive);
 
             if (!updated)
-                return NotFound(new { success = false, message = "Plan not found." });
+                return NotFound(new
+                {
+                    success = false,
+                    message = "Plan not found."
+                });
 
             return Ok(new
             {

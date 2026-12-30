@@ -94,7 +94,9 @@ namespace CRUDAppUsingADO.Controllers
         // =========================================================
         // PATCH: /admin/events/{eventId}/feedback/{feedbackId}/approval
         // =========================================================
-        [HttpPatch("{eventId:int}/feedback/{feedbackId:int}/approval")]
+
+        // POST: api/admin/{eventId}/feedback/{feedbackId}/approval
+        [HttpPost("{eventId:int}/feedback/{feedbackId:int}/approval")]
         public async Task<IActionResult> UpdateFeedbackApproval(
             int eventId,
             int feedbackId,
@@ -116,6 +118,13 @@ namespace CRUDAppUsingADO.Controllers
                 {
                     success = false,
                     message = "Invalid Event ID or Feedback ID."
+                });
+
+            if (dto == null)
+                return BadRequest(new
+                {
+                    success = false,
+                    message = "Invalid request."
                 });
 
             // Check event ownership.
@@ -155,5 +164,6 @@ namespace CRUDAppUsingADO.Controllers
                     : "Feedback disabled successfully."
             });
         }
+
     }
 }

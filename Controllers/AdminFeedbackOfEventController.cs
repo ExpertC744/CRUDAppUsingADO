@@ -150,7 +150,9 @@ namespace CRUDAppUsingADO.Controllers
         }
 
         // PATCH: /admin/feedback-of-event/5/10/approval
-        [HttpPatch("{eventId:int}/{feedbackId:int}/approval")]
+
+        // POST: api/admin/{eventId}/{feedbackId}/approval
+        [HttpPost("{eventId:int}/{feedbackId:int}/approval")]
         public async Task<IActionResult> UpdateFeedbackOfEventApproval(
             int eventId,
             int feedbackId,
@@ -167,7 +169,10 @@ namespace CRUDAppUsingADO.Controllers
             }
 
             if (!TryGetAdminId(out Guid adminId))
-                return Unauthorized(new { message = "Invalid admin token." });
+                return Unauthorized(new
+                {
+                    message = "Invalid admin token."
+                });
 
             if (!await IsEnabledAdminAsync(adminId))
                 return Forbid();
@@ -209,5 +214,6 @@ namespace CRUDAppUsingADO.Controllers
                     : "Event feedback disabled successfully."
             });
         }
+
     }
 }

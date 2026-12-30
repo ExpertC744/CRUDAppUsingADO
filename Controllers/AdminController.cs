@@ -402,22 +402,39 @@ public class AdminController : ControllerBase
     // PATCH: api/admin/events/5/status
     // ----------------------------------------------------
 
-    [HttpPatch("events/{eventId:int}/status")]
-    public async Task<IActionResult> UpdateEventStatus(int eventId, [FromBody] AdminEventStatusDto dto)
+
+    // POST: api/admin/events/5/status
+    [HttpPost("events/{eventId:int}/status")]
+    public async Task<IActionResult> UpdateEventStatus(
+        int eventId,
+        [FromBody] AdminEventStatusDto dto)
     {
         if (!TryGetUserId(out Guid adminUserId))
             return Unauthorized();
 
         if (!await CanAdminAccessAsync(adminUserId))
-            return StatusCode(403, new { message = "Admin account disabled." });
+            return StatusCode(403, new
+            {
+                message = "Admin account disabled."
+            });
 
         if (eventId <= 0)
-            return BadRequest(new { message = "Invalid Event ID." });
+            return BadRequest(new
+            {
+                message = "Invalid Event ID."
+            });
 
         if (dto == null)
-            return BadRequest(new { message = "Invalid request." });
+            return BadRequest(new
+            {
+                message = "Invalid request."
+            });
 
-        bool updated = await _eventDAL.UpdateAdminStatusAsync(eventId, adminUserId, dto.nBit);
+        bool updated = await _eventDAL.UpdateAdminStatusAsync(
+            eventId,
+            adminUserId,
+            dto.nBit
+        );
 
         if (!updated)
             return NotFound(new
@@ -430,9 +447,12 @@ public class AdminController : ControllerBase
             success = true,
             eventId,
             nBit = dto.nBit,
-            message = dto.nBit ? "Event enabled by Admin." : "Event disabled by Admin."
+            message = dto.nBit
+                ? "Event enabled by Admin."
+                : "Event disabled by Admin."
         });
     }
+
 
 
     private async Task<string?> SaveBannerImageAsync(IFormFile? file)
