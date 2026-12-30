@@ -32,6 +32,8 @@ builder.Host.UseSerilog((ctx, lc) => lc
 builder.Services.AddControllersWithViews();
 builder.Services.AddEndpointsApiExplorer();
 
+//builder.Services.AddScoped<DashboardStatsDAL>();
+
 // ==========================================
 // 3. DATA ACCESS LAYER
 // ==========================================
@@ -75,8 +77,7 @@ builder.Services.AddScoped<SubscriptionPaymentDAL>();
 // RAZORPAY PAYMENT GATEWAY
 // ==========================================
 
-builder.Services.Configure<PaymentGatewaySettings>(
-    builder.Configuration.GetSection("Razorpay"));
+builder.Services.Configure<PaymentGatewaySettings>(builder.Configuration.GetSection("Razorpay"));
 
 builder.Services.AddHttpClient<IRazorpayService, RazorpayService>();
 builder.Services.AddScoped<PromoCodeDAL>();
@@ -232,7 +233,10 @@ builder.Services.AddCors(options =>
             .AllowCredentials();
     });
 });
-
+builder.Services.AddCors(o => o.AddPolicy("AppCors", p => p
+    .WithOrigins("https://eventcert.com")
+    .WithMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
+    .AllowAnyHeader()));
 //builder.Services.AddCors(options =>
 //{
 //    options.AddPolicy("AllowReactApp", policy =>
@@ -325,7 +329,7 @@ if (app.Environment.IsDevelopment())
     app.UseSwagger();
     app.UseSwaggerUI();
 }
-
+ 
 app.UseHttpsRedirection();
 app.UseStaticFiles();
 

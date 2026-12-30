@@ -84,14 +84,48 @@ public sealed class RecipientManagementController(
         return Ok(result);
     }
 
-    [HttpPatch("{id:long}/status")]
-    public async Task<IActionResult> SetStatus(long id, [FromBody] RecipientStatusDto dto, CancellationToken ct)
+
+    // POST: api/admin/{id}/status
+    [HttpPost("{id:long}/status")]
+    public async Task<IActionResult> SetStatus(
+        long id,
+        [FromBody] RecipientStatusDto dto,
+        CancellationToken ct)
     {
-        if (!TryGetAdminId(out var adminId)) return Unauthorized();
-        if (!await IsEnabledAdminAsync(adminId, ct)) return Forbid();
-        var updated = await dal.SetStatusAsync(adminId, id, dto.IsActive, ct);
-        return updated ? Ok(new { message = dto.IsActive ? "Recipient activated." : "Recipient deactivated." }) : NotFound();
+        if (!TryGetAdminId(out var adminId))
+            return Unauthorized();
+
+        if (!await IsEnabledAdminAsync(adminId, ct))
+            return Forbid();
+
+        if (id <= 0 || dto == null)
+            return BadRequest(new
+            {
+                success = false,
+                message = "Invalid request."
+            });
+
+        var updated = await dal.SetStatusAsync(
+            adminId,
+            id,
+            dto.IsActive,
+            ct);
+
+        return updated
+            ? Ok(new
+            {
+                success = true,
+                message = dto.IsActive
+                    ? "Recipient activated."
+                    : "Recipient deactivated."
+            })
+            : NotFound(new
+            {
+                success = false,
+                message = "Recipient not found."
+            });
     }
+
 
     [HttpPost("import")]
     [Consumes("multipart/form-data")]
@@ -252,7 +286,11 @@ public sealed class RecipientManagementController(
 
 
     // 3. ENABLE MULTIPLE RECIPIENTS
-    [HttpPatch("bulk/enable")]
+
+    // 3. ENABLE MULTIPLE RECIPIENTS
+    // POST: api/admin/bulk/enable
+
+    [HttpPost("bulk/enable")]
     public async Task<IActionResult> EnableMultipleRecipients(
         [FromBody] RecipientBulkActionDto dto,
         CancellationToken ct)
@@ -263,7 +301,8 @@ public sealed class RecipientManagementController(
         if (!await IsEnabledAdminAsync(adminId, ct))
             return Forbid();
 
-        if (dto.RecipientIds == null ||
+        if (dto == null ||
+            dto.RecipientIds == null ||
             dto.RecipientIds.Count == 0)
         {
             return BadRequest(new
@@ -284,7 +323,10 @@ public sealed class RecipientManagementController(
         }
 
         var updated = await dal.SetStatusBulkAsync(
-            adminId, dto.RecipientIds, true, ct);
+            adminId,
+            dto.RecipientIds,
+            true,
+            ct);
 
         return Ok(new
         {
@@ -296,8 +338,12 @@ public sealed class RecipientManagementController(
     }
 
 
+
     // 4. DISABLE MULTIPLE RECIPIENTS
-    [HttpPatch("bulk/disable")]
+
+    // POST: api/admin/bulk/disable
+
+    [HttpPost("bulk/disable")]
     public async Task<IActionResult> DisableMultipleRecipients(
         [FromBody] RecipientBulkActionDto dto,
         CancellationToken ct)
@@ -308,7 +354,8 @@ public sealed class RecipientManagementController(
         if (!await IsEnabledAdminAsync(adminId, ct))
             return Forbid();
 
-        if (dto.RecipientIds == null ||
+        if (dto == null ||
+            dto.RecipientIds == null ||
             dto.RecipientIds.Count == 0)
         {
             return BadRequest(new
@@ -329,7 +376,10 @@ public sealed class RecipientManagementController(
         }
 
         var updated = await dal.SetStatusBulkAsync(
-            adminId, dto.RecipientIds, false, ct);
+            adminId,
+            dto.RecipientIds,
+            false,
+            ct);
 
         return Ok(new
         {
@@ -339,6 +389,7 @@ public sealed class RecipientManagementController(
             disabled = updated
         });
     }
+
 
 
     // 5. REMOVE MULTIPLE RECIPIENTS

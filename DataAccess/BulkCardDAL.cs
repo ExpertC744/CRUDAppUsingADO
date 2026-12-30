@@ -1,19 +1,24 @@
 using Microsoft.Data.SqlClient;
 using System.Data;
 namespace CRUDAppUsingADO.DataAccess;
+
 public sealed class BulkCardDAL(IConfiguration config)
 {
- private readonly string cs=config.GetConnectionString("DefaultConnection") ?? throw new InvalidOperationException("DefaultConnection missing");
- public async Task<(int inserted,int duplicates)> ImportRecipientsAsync(Guid admin,IReadOnlyList<Models.Bulk.RecipientRow> rows,string? source,CancellationToken ct)
- { int ins=0,dup=0; await using var cn=new SqlConnection(cs); await cn.OpenAsync(ct); await using var tx=(SqlTransaction)await cn.BeginTransactionAsync(ct);
-  foreach(var r in rows){ await using var cmd=new SqlCommand(@"IF EXISTS(SELECT 1 FROM dbo.CardRecipients WHERE AdminUserId=@A AND ((@E IS NOT NULL AND Email=@E) OR (@M IS NOT NULL AND Mobile=@M))) SELECT 0 ELSE BEGIN INSERT dbo.CardRecipients(AdminUserId,FullName,Email,Mobile,Text1,Text2,Text3,Text4,SourceFile) VALUES(@A,@N,@E,@M,@T1,@T2,@T3,@T4,@S); SELECT 1 END",cn,tx);
-   cmd.Parameters.Add("@A",SqlDbType.UniqueIdentifier).Value=admin; cmd.Parameters.Add("@N",SqlDbType.NVarChar,200).Value=r.FullName; cmd.Parameters.Add("@E",SqlDbType.NVarChar,320).Value=(object?)r.Email??DBNull.Value; cmd.Parameters.Add("@M",SqlDbType.NVarChar,20).Value=(object?)r.Mobile??DBNull.Value;
-   for(int i=1;i<=4;i++) cmd.Parameters.Add("@T"+i,SqlDbType.NVarChar,500).Value=(object?)(typeof(Models.Bulk.RecipientRow).GetProperty("Text"+i)!.GetValue(r))??DBNull.Value;
-   cmd.Parameters.Add("@S",SqlDbType.NVarChar,260).Value=(object?)source??DBNull.Value; if(Convert.ToInt32(await cmd.ExecuteScalarAsync(ct))==1) ins++; else dup++;
-  } await tx.CommitAsync(ct); return(ins,dup);
- }
- public async Task<DataTable> GetRecipientsAsync(Guid admin,string? search,int page,int pageSize,CancellationToken ct){var dt=new DataTable(); await using var cn=new SqlConnection(cs); await cn.OpenAsync(ct); await using var cmd=new SqlCommand(@"SELECT RecipientId,FullName,Email,Mobile,Text1,Text2,Text3,Text4,IsActive FROM dbo.CardRecipients WHERE AdminUserId=@A AND (@Q IS NULL OR FullName LIKE '%'+@Q+'%' OR Email LIKE '%'+@Q+'%' OR Mobile LIKE '%'+@Q+'%') ORDER BY RecipientId DESC OFFSET @O ROWS FETCH NEXT @P ROWS ONLY",cn); cmd.Parameters.AddWithValue("@A",admin); cmd.Parameters.AddWithValue("@Q",(object?)search??DBNull.Value); cmd.Parameters.AddWithValue("@O",(page-1)*pageSize); cmd.Parameters.AddWithValue("@P",pageSize); using var rd=await cmd.ExecuteReaderAsync(ct);dt.Load(rd);return dt;}
- public async Task<bool> SetRecipientStatusAsync(Guid admin,long id,bool active,CancellationToken ct){await using var cn=new SqlConnection(cs);await cn.OpenAsync(ct);await using var cmd=new SqlCommand("UPDATE dbo.CardRecipients SET IsActive=@B WHERE RecipientId=@I AND AdminUserId=@A",cn);cmd.Parameters.AddWithValue("@B",active);cmd.Parameters.AddWithValue("@I",id);cmd.Parameters.AddWithValue("@A",admin);return await cmd.ExecuteNonQueryAsync(ct)>0;}
+    private readonly string cs = config.GetConnectionString("DefaultConnection") ?? throw new InvalidOperationException("DefaultConnection missing");
+    public async Task<(int inserted, int duplicates)> ImportRecipientsAsync(Guid admin, IReadOnlyList<Models.Bulk.RecipientRow> rows, string? source, CancellationToken ct)
+    {
+        int ins = 0, dup = 0; await using var cn = new SqlConnection(cs); await cn.OpenAsync(ct); await using var tx = (SqlTransaction)await cn.BeginTransactionAsync(ct);
+        foreach (var r in rows)
+        {
+            await using var cmd = new SqlCommand(@"IF EXISTS(SELECT 1 FROM dbo.CardRecipients WHERE AdminUserId=@A AND ((@E IS NOT NULL AND Email=@E) OR (@M IS NOT NULL AND Mobile=@M))) SELECT 0 ELSE BEGIN INSERT dbo.CardRecipients(AdminUserId,FullName,Email,Mobile,Text1,Text2,Text3,Text4,SourceFile) VALUES(@A,@N,@E,@M,@T1,@T2,@T3,@T4,@S); SELECT 1 END", cn, tx);
+            cmd.Parameters.Add("@A", SqlDbType.UniqueIdentifier).Value = admin; cmd.Parameters.Add("@N", SqlDbType.NVarChar, 200).Value = r.FullName; cmd.Parameters.Add("@E", SqlDbType.NVarChar, 320).Value = (object?)r.Email ?? DBNull.Value; cmd.Parameters.Add("@M", SqlDbType.NVarChar, 20).Value = (object?)r.Mobile ?? DBNull.Value;
+            for (int i = 1; i <= 4; i++) cmd.Parameters.Add("@T" + i, SqlDbType.NVarChar, 500).Value = (object?)(typeof(Models.Bulk.RecipientRow).GetProperty("Text" + i)!.GetValue(r)) ?? DBNull.Value;
+            cmd.Parameters.Add("@S", SqlDbType.NVarChar, 260).Value = (object?)source ?? DBNull.Value; if (Convert.ToInt32(await cmd.ExecuteScalarAsync(ct)) == 1) ins++; else dup++;
+        }
+        await tx.CommitAsync(ct); return (ins, dup);
+    }
+    public async Task<DataTable> GetRecipientsAsync(Guid admin, string? search, int page, int pageSize, CancellationToken ct) { var dt = new DataTable(); await using var cn = new SqlConnection(cs); await cn.OpenAsync(ct); await using var cmd = new SqlCommand(@"SELECT RecipientId,FullName,Email,Mobile,Text1,Text2,Text3,Text4,IsActive FROM dbo.CardRecipients WHERE AdminUserId=@A AND (@Q IS NULL OR FullName LIKE '%'+@Q+'%' OR Email LIKE '%'+@Q+'%' OR Mobile LIKE '%'+@Q+'%') ORDER BY RecipientId DESC OFFSET @O ROWS FETCH NEXT @P ROWS ONLY", cn); cmd.Parameters.AddWithValue("@A", admin); cmd.Parameters.AddWithValue("@Q", (object?)search ?? DBNull.Value); cmd.Parameters.AddWithValue("@O", (page - 1) * pageSize); cmd.Parameters.AddWithValue("@P", pageSize); using var rd = await cmd.ExecuteReaderAsync(ct); dt.Load(rd); return dt; }
+    public async Task<bool> SetRecipientStatusAsync(Guid admin, long id, bool active, CancellationToken ct) { await using var cn = new SqlConnection(cs); await cn.OpenAsync(ct); await using var cmd = new SqlCommand("UPDATE dbo.CardRecipients SET IsActive=@B WHERE RecipientId=@I AND AdminUserId=@A", cn); cmd.Parameters.AddWithValue("@B", active); cmd.Parameters.AddWithValue("@I", id); cmd.Parameters.AddWithValue("@A", admin); return await cmd.ExecuteNonQueryAsync(ct) > 0; }
     public async Task<long> SaveDesignAsync(
         Guid admin,
         string name,
@@ -224,7 +229,7 @@ VALUES
 
         return id;
     }
-    public async Task<object?> GetJobAsync(Guid admin,Guid id,CancellationToken ct){await using var cn=new SqlConnection(cs);await cn.OpenAsync(ct);await using var cmd=new SqlCommand("SELECT JobId,JobStatus,TotalCount,ProcessedCount,SuccessCount,FailedCount,ScheduledAtUtc,CreatedAt FROM dbo.BulkJobs WHERE JobId=@J AND AdminUserId=@A",cn);cmd.Parameters.AddWithValue("@J",id);cmd.Parameters.AddWithValue("@A",admin);using var r=await cmd.ExecuteReaderAsync(ct);if(!await r.ReadAsync(ct))return null;return new{JobId=r.GetGuid(0),Status=r.GetString(1),Total=r.GetInt32(2),Processed=r.GetInt32(3),Success=r.GetInt32(4),Failed=r.GetInt32(5),ScheduledAtUtc=r.IsDBNull(6)?(DateTime?)null:r.GetDateTime(6),CreatedAt=r.GetDateTime(7)};}
+    public async Task<object?> GetJobAsync(Guid admin, Guid id, CancellationToken ct) { await using var cn = new SqlConnection(cs); await cn.OpenAsync(ct); await using var cmd = new SqlCommand("SELECT JobId,JobStatus,TotalCount,ProcessedCount,SuccessCount,FailedCount,ScheduledAtUtc,CreatedAt FROM dbo.BulkJobs WHERE JobId=@J AND AdminUserId=@A", cn); cmd.Parameters.AddWithValue("@J", id); cmd.Parameters.AddWithValue("@A", admin); using var r = await cmd.ExecuteReaderAsync(ct); if (!await r.ReadAsync(ct)) return null; return new { JobId = r.GetGuid(0), Status = r.GetString(1), Total = r.GetInt32(2), Processed = r.GetInt32(3), Success = r.GetInt32(4), Failed = r.GetInt32(5), ScheduledAtUtc = r.IsDBNull(6) ? (DateTime?)null : r.GetDateTime(6), CreatedAt = r.GetDateTime(7) }; }
 
 
     public async Task<Guid?> ClaimNextJobAsync(CancellationToken ct)
