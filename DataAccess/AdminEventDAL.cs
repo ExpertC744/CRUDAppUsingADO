@@ -812,6 +812,20 @@ namespace CRUDAppUsingADO.DataAccess
             }
         }
 
+        public async Task<int> GetTotalEventsCountAsync()
+        {
+            using SqlConnection con = new SqlConnection(
+                _configuration.GetConnectionString("DefaultConnection"));
 
+            const string query = @"
+        SELECT COUNT(*)
+        FROM dbo.AdminEvents;";
+
+            await con.OpenAsync();
+
+            using SqlCommand cmd = new SqlCommand(query, con);
+
+            return Convert.ToInt32(await cmd.ExecuteScalarAsync());
+        }
     }
 }

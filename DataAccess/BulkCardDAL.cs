@@ -807,4 +807,41 @@ WHERE JobId = @J
 
         return list;
     }
+
+
+    public async Task<int> GetTotalCardDesignCountAsync(CancellationToken ct = default)
+    {
+        const string sql = @"
+        SELECT COUNT(*)
+        FROM dbo.CardDesigns;";
+
+        await using var cn = new SqlConnection(cs);
+        await cn.OpenAsync(ct);
+
+        await using var cmd = new SqlCommand(sql, cn);
+
+        return Convert.ToInt32(
+            await cmd.ExecuteScalarAsync(ct));
+    }
+
+    public async Task<int> GetTotalEmailCardsGeneratedAsync(
+    CancellationToken ct = default)
+    {
+        const string sql = @"
+        SELECT COUNT(*)
+        FROM dbo.BulkJobRecipients br
+        INNER JOIN dbo.BulkJobs j
+            ON j.JobId = br.JobId
+        WHERE br.Status = 'Success'
+          AND br.GeneratedImagePath IS NOT NULL
+          AND j.Channels IN ('Email', 'Both');";
+
+        await using var cn = new SqlConnection(cs);
+        await cn.OpenAsync(ct);
+
+        await using var cmd = new SqlCommand(sql, cn);
+
+        return Convert.ToInt32(
+            await cmd.ExecuteScalarAsync(ct));
+    }
 }

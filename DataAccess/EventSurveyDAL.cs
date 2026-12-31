@@ -461,5 +461,22 @@ public sealed class EventSurveyDAL(IConfiguration config)
                 No = r.GetInt32(13)
             }
         };
+
+
+    }
+    public async Task<int> GetTotalFeedbackCountAsync(
+    CancellationToken ct = default)
+    {
+        const string sql = @"
+        SELECT COUNT(*)
+        FROM dbo.EventSurveyFeedback;";
+
+        await using var cn = new SqlConnection(cs);
+        await cn.OpenAsync(ct);
+
+        await using var cmd = new SqlCommand(sql, cn);
+
+        return Convert.ToInt32(
+            await cmd.ExecuteScalarAsync(ct));
     }
 }
