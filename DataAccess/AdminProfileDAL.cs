@@ -156,4 +156,39 @@ public class AdminProfileDAL
 
         return Convert.ToBoolean(await cmd.ExecuteScalarAsync());
     }
+
+    public async Task<int> GetAdminRegistrationCountAsync()
+    {
+        using SqlConnection con = new SqlConnection(
+            _configuration.GetConnectionString("DefaultConnection"));
+
+        const string query = @"
+        SELECT COUNT(*)
+        FROM dbo.Users U
+        INNER JOIN dbo.Roles R ON U.RoleId = R.RoleId
+        WHERE R.RoleName = 'Admin';";
+
+        await con.OpenAsync();
+
+        using SqlCommand cmd = new SqlCommand(query, con);
+
+        return Convert.ToInt32(await cmd.ExecuteScalarAsync());
+    }
+
+    public async Task<int> GetTotalRegistrationCountAsync()
+    {
+        using SqlConnection con = new SqlConnection(
+            _configuration.GetConnectionString("DefaultConnection"));
+
+        const string query = @"
+        SELECT COUNT(*)
+        FROM dbo.Users
+        WHERE nBit = 1;";
+
+        await con.OpenAsync();
+
+        using SqlCommand cmd = new SqlCommand(query, con);
+
+        return Convert.ToInt32(await cmd.ExecuteScalarAsync());
+    }
 }

@@ -954,5 +954,171 @@ namespace CRUDAppUsingADO.Controllers
             });
         }
 
+        // GET: api/superadmin/admin-registration-count
+        [HttpGet("admin-registration-count")]
+        public async Task<IActionResult> GetAdminRegistrationCount()
+        {
+            try
+            {
+                int totalAdmins =
+                    await _adminProfileDAL.GetAdminRegistrationCountAsync();
+
+                return Ok(new
+                {
+                    success = true,
+                    totalAdminRegistrations = totalAdmins,
+                    message = "Admin registration count loaded successfully."
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new
+                {
+                    success = false,
+                    message = "Unable to load Admin registration count.",
+                    error = ex.Message
+                });
+            }
+        }
+        // GET: api/superadmin/registration-count
+        [HttpGet("registration-count")]
+        public async Task<IActionResult> GetRegistrationCount()
+        {
+            try
+            {
+                int totalRegistrations =
+                    await _adminProfileDAL.GetTotalRegistrationCountAsync();
+
+                return Ok(new
+                {
+                    success = true,
+                    totalRegistrations = totalRegistrations,
+                    message = "Total registrations loaded successfully."
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new
+                {
+                    success = false,
+                    message = "Unable to load registration count.",
+                    error = ex.Message
+                });
+            }
+        }
+
+
+        // GET: /superadmin/event-count
+        [HttpGet("event-count")]
+        public async Task<IActionResult> GetTotalEventCount()
+        {
+            try
+            {
+                int totalEvents =
+                    await _adminEventDAL.GetTotalEventsCountAsync();
+
+                return Ok(new
+                {
+                    success = true,
+                    totalEvents = totalEvents,
+                    message = "Total event count loaded successfully."
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new
+                {
+                    success = false,
+                    message = "Unable to load event count.",
+                    error = ex.Message
+                });
+            }
+        }
+
+
+        [HttpGet("feedback-count")]
+        public async Task<IActionResult> GetTotalFeedbackCount(
+    [FromServices] EventSurveyDAL surveyDAL,
+    CancellationToken ct = default)
+        {
+            try
+            {
+                int totalFeedback =
+                    await surveyDAL.GetTotalFeedbackCountAsync(ct);
+
+                return Ok(new
+                {
+                    success = true,
+                    totalFeedback,
+                    message = "Total feedback count loaded successfully."
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new
+                {
+                    success = false,
+                    message = "Unable to load total feedback count.",
+                    error = ex.Message
+                });
+            }
+        }
+
+
+        [HttpGet("card-design-count")]
+        public async Task<IActionResult> GetTotalCardDesignCount(
+    [FromServices] BulkCardDAL bulkCardDAL,
+    CancellationToken ct = default)
+        {
+            try
+            {
+                int totalCards =
+                    await bulkCardDAL.GetTotalCardDesignCountAsync(ct);
+
+                return Ok(new
+                {
+                    success = true,
+                    totalCards = totalCards,
+                    message = "Total card designs count loaded successfully."
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new
+                {
+                    success = false,
+                    message = "Unable to load total card designs count.",
+                    error = ex.Message
+                });
+            }
+        }
+
+        [HttpGet("email-cards-generated-count")]
+        public async Task<IActionResult> GetEmailCardsGeneratedCount(
+    [FromServices] BulkCardDAL bulkCardDAL,
+    CancellationToken ct = default)
+        {
+            try
+            {
+                int totalEmailCards =
+                    await bulkCardDAL.GetTotalEmailCardsGeneratedAsync(ct);
+
+                return Ok(new
+                {
+                    success = true,
+                    totalEmailCardsGenerated = totalEmailCards,
+                    message = "Total email cards generated count loaded successfully."
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new
+                {
+                    success = false,
+                    message = "Unable to load email cards generated count.",
+                    error = ex.Message
+                });
+            }
+        }
     }
 }
