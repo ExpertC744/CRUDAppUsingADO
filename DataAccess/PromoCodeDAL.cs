@@ -207,15 +207,17 @@ namespace CRUDAppUsingADO.DataAccess
         }
 
         // ENABLE / DISABLE PROMO CODE
+
         public async Task<bool> UpdateStatusAsync(
             int id, bool isActive)
         {
             using var con = CreateConnection();
+
             using var cmd = new SqlCommand(@"
-                UPDATE dbo.PromoCodes
-                SET IsActive = @IsActive,
-                    UpdatedAt = SYSUTCDATETIME()
-                WHERE PromoCodeId = @PromoCodeId;", con);
+        UPDATE dbo.PromoCodes
+        SET IsActive = @IsActive,
+            UpdatedAt = SYSUTCDATETIME()
+        WHERE PromoCodeId = @PromoCodeId;", con);
 
             cmd.Parameters.Add("@PromoCodeId", SqlDbType.Int).Value = id;
             cmd.Parameters.Add("@IsActive", SqlDbType.Bit).Value = isActive;
@@ -224,6 +226,7 @@ namespace CRUDAppUsingADO.DataAccess
 
             return await cmd.ExecuteNonQueryAsync() > 0;
         }
+
 
         private static async Task<List<int>> GetPlanIdsAsync(
             SqlConnection con, int promoId)
