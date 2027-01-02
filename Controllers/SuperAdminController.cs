@@ -791,21 +791,36 @@ namespace CRUDAppUsingADO.Controllers
         }
 
         // PATCH: api/superadmin/promocodes/5/status
-        [HttpPatch("promocodes/{id:int}/status")]
+
+        // POST: api/superadmin/promocodes/5/status
+        [HttpPost("promocodes/{id:int}/status")]
         public async Task<IActionResult> UpdatePromoCodeStatus(
-            int id, [FromBody] SubscriptionStatusDto dto)
+            int id,
+            [FromBody] SubscriptionStatusDto dto)
         {
             if (id <= 0)
-                return BadRequest(new { success = false, message = "Invalid promo code ID." });
+                return BadRequest(new
+                {
+                    success = false,
+                    message = "Invalid promo code ID."
+                });
 
             if (dto == null)
-                return BadRequest(new { success = false, message = "Invalid request." });
+                return BadRequest(new
+                {
+                    success = false,
+                    message = "Invalid request."
+                });
 
             bool updated = await _promoCodeDAL.UpdateStatusAsync(
                 id, dto.IsActive);
 
             if (!updated)
-                return NotFound(new { success = false, message = "Promo code not found." });
+                return NotFound(new
+                {
+                    success = false,
+                    message = "Promo code not found."
+                });
 
             return Ok(new
             {
@@ -817,6 +832,7 @@ namespace CRUDAppUsingADO.Controllers
                     : "Promo code disabled successfully."
             });
         }
+
 
         // GET: api/superadmin/promocodes/plans
         [HttpGet("promocodes/plans")]
